@@ -38,12 +38,24 @@ export function documentNameSchema(): z.ZodOptional<z.ZodString> {
   return z.string().min(1).optional().describe(DOCUMENT_NAME_DESCRIPTION);
 }
 
-const store = new AsyncLocalStorage<{ documentName?: string }>();
+const store = new AsyncLocalStorage<{ documentName?: string; app?: AdobeAppId }>();
 
-/** Runs a tool handler with its documentName available to every command the handler sends. */
-export function runWithDocument<T>(documentName: unknown, fn: () => T): T {
+const PREFIX_APP: Record<string, AdobeAppId> = { ps: "photoshop", ai: "illustrator", id: "indesign" };
+
+/** The app a tool belongs to by its prefix (ps_ / ai_ / id_), if any. */
+export function appOfToolName(toolName: string | undefined): AdobeAppId | undefined {
+  const m = /^(ps|ai|id)_/.exec(toolName ?? "");
+  return m ? PREFIX_APP[m[1]] : undefined;
+}
+
+/**
+ * Runs a tool handler with its documentName available to the commands it sends to ITS OWN app (a recipe of one
+ * app that also uses another, as the Illustrator pop-out that cuts the photo in Photoshop, does not hand an
+ * Illustrator document's name to Photoshop). Tools without an app prefix name the document themselves.
+ */
+export function runWithDocument<T>(documentName: unknown, fn: () => T, toolName?: string): T {
   if (typeof documentName !== "string" || !documentName.trim()) return fn();
-  return store.run({ documentName: documentName.trim() }, fn);
+  return store.run({ documentName: documentName.trim(), app: appOfToolName(toolName) }, fn);
 }
 
 /** The documentName of the tool call in progress, if any. */
@@ -51,9 +63,11 @@ export function currentDocumentName(): string | undefined {
   return store.getStore()?.documentName;
 }
 
-/** params with the current tool call's documentName added (document apps only, when not given). */
+/** params with the current tool call's documentName added (its own document app only, when not given). */
 export function withTargetDocument(app: AdobeAppId, params: Record<string, unknown>): Record<string, unknown> {
   if (!DOCUMENT_APPS.has(app) || params.documentName !== undefined) return params;
-  const name = currentDocumentName();
-  return name ? { ...params, documentName: name } : params;
+  const st = store.getStore();
+  if (!st?.documentName) return params;
+  if (st.app && st.app !== app) return params;
+  return { ...params, documentName: st.documentName };
 }

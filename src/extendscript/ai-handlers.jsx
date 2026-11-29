@@ -405,7 +405,10 @@ function __aiRecipeLogoPackage(params) {
       var po = new PDFSaveOptions();
       po.preserveEditability = false;
       po.generateThumbnails = true;
-      try { po.compatibility = PDFCompatibility.ACROBAT7; } catch (_eC) {}
+      if (params.pdfPreset) po.pDFPreset = params.pdfPreset;
+      else {
+        try { po.compatibility = PDFCompatibility.ACROBAT7; } catch (_eC) {}
+      }
       doc.saveAs(pdfFile, po);
       doc.close(SaveOptions.DONOTSAVECHANGES);
       app.open(aiFile);
@@ -525,7 +528,1095 @@ function __aiRecipeLogoPackage(params) {
   }
 }
 
+/* ------------------------------------------------------------------ production tools (1.16, 29/11/2026)
+ * Preflight, style-preserving text and font replacement, full artboard management, detailed inspection,
+ * find-and-modify in one pass, more export formats and path cleanup.
+ * Coordinates handed back: artboard-relative x/y (top-left of the artboard, y down, points), plus the
+ * Illustrator rectangle [left, top, right, bottom] (y up) where it matters.
+ */
+function __aiHex2(n) {
+  var h = Math.round(Math.max(0, Math.min(255, n))).toString(16);
+  return h.length < 2 ? "0" + h : h;
+}
+
+/** Approximate sRGB hex of any Illustrator colour (for matching and reports). */
+function __aiColorHex(c) {
+  if (!c) return null;
+  var t = c.typename;
+  if (t === "RGBColor") return ("#" + __aiHex2(c.red) + __aiHex2(c.green) + __aiHex2(c.blue)).toUpperCase();
+  if (t === "CMYKColor") {
+    var k = c.black / 100;
+    return ("#" + __aiHex2(255 * (1 - c.cyan / 100) * (1 - k)) + __aiHex2(255 * (1 - c.magenta / 100) * (1 - k)) + __aiHex2(255 * (1 - c.yellow / 100) * (1 - k))).toUpperCase();
+  }
+  if (t === "GrayColor") {
+    var g = 255 * (1 - c.gray / 100);
+    return ("#" + __aiHex2(g) + __aiHex2(g) + __aiHex2(g)).toUpperCase();
+  }
+  if (t === "SpotColor") {
+    try {
+      return __aiColorHex(c.spot.color);
+    } catch (_eS) {
+      return null;
+    }
+  }
+  return null;
+}
+
+function __aiDescribeColor(c) {
+  if (!c) return null;
+  var t = c.typename;
+  if (t === "NoColor") return { type: "none" };
+  if (t === "RGBColor") return { type: "rgb", hex: __aiColorHex(c), rgb: [Math.round(c.red), Math.round(c.green), Math.round(c.blue)] };
+  if (t === "CMYKColor") return { type: "cmyk", cmyk: [Math.round(c.cyan), Math.round(c.magenta), Math.round(c.yellow), Math.round(c.black)], hexApprox: __aiColorHex(c) };
+  if (t === "GrayColor") return { type: "gray", gray: Math.round(c.gray), hexApprox: __aiColorHex(c) };
+  if (t === "SpotColor") {
+    var sp = { type: "spot", tint: c.tint };
+    try {
+      sp.name = String(c.spot.name);
+      sp.base = __aiDescribeColor(c.spot.color);
+    } catch (_eSp) {}
+    return sp;
+  }
+  if (t === "GradientColor") {
+    var gr = { type: "gradient" };
+    try {
+      gr.name = String(c.gradient.name);
+      gr.gradientType = String(c.gradient.type).replace("GradientType.", "").toLowerCase();
+      gr.angle = c.angle;
+      gr.stops = [];
+      for (var i = 0; i < c.gradient.gradientStops.length; i++) {
+        var st = c.gradient.gradientStops[i];
+        gr.stops.push({ at: st.rampPoint, color: __aiDescribeColor(st.color), opacity: st.opacity });
+      }
+    } catch (_eG) {}
+    return gr;
+  }
+  if (t === "PatternColor") {
+    try {
+      return { type: "pattern", name: String(c.pattern.name) };
+    } catch (_eP) {
+      return { type: "pattern" };
+    }
+  }
+  return { type: String(t) };
+}
+
+function __aiEnumName(v) {
+  return String(v).replace(/^[A-Za-z]+\./, "");
+}
+
+/** Union rect [l, t, r, b] (y up) of rects. */
+function __aiUnion(rects) {
+  var b = null;
+  for (var i = 0; i < rects.length; i++) {
+    var r = rects[i];
+    if (!b) b = [r[0], r[1], r[2], r[3]];
+    else {
+      b[0] = Math.min(b[0], r[0]);
+      b[1] = Math.max(b[1], r[1]);
+      b[2] = Math.max(b[2], r[2]);
+      b[3] = Math.min(b[3], r[3]);
+    }
+  }
+  return b;
+}
+
+function __aiIntersects(a, b) {
+  return a[0] < b[2] && a[2] > b[0] && a[3] < b[1] && a[1] > b[3];
+}
+
+/** Box in artboard coordinates (x/y from the artboard's top-left, y down). */
+function __aiBox(r, ab) {
+  return { x: r[0] - ab[0], y: ab[1] - r[1], width: r[2] - r[0], height: r[1] - r[3] };
+}
+
+function __aiIsInHiddenOrLocked(item) {
+  var p = item;
+  var guard = 0;
+  while (p && guard++ < 50) {
+    try {
+      if (p.hidden === true || p.locked === true) return true;
+    } catch (_eH) {}
+    try {
+      if (p.typename === "Layer" && (p.visible === false || p.locked === true)) return true;
+    } catch (_eL) {}
+    if (p.typename === "Document") break;
+    p = p.parent;
+  }
+  return false;
+}
+
+/** Top-level items (direct children of layers) whose visible bounds touch the rect. */
+function __aiTopLevelIn(doc, rect) {
+  var out = [];
+  for (var i = 0; i < doc.pageItems.length; i++) {
+    var it = doc.pageItems[i];
+    if (!it.parent || it.parent.typename !== "Layer") continue;
+    if (__aiIntersects(it.visibleBounds, rect)) out.push(it);
+  }
+  return out;
+}
+
+/** Effective resolution of a raster or placed image: Illustrator maps 1 image pixel to 1 pt at scale 1. */
+function __aiEffectivePpi(item) {
+  try {
+    var m = item.matrix;
+    var sx = Math.sqrt(m.mValueA * m.mValueA + m.mValueB * m.mValueB);
+    var sy = Math.sqrt(m.mValueC * m.mValueC + m.mValueD * m.mValueD);
+    if (!sx || !sy) return null;
+    return Math.round(72 / Math.max(sx, sy));
+  } catch (_eM) {
+    return null;
+  }
+}
+
+/** Area text whose story does not fit: the last visible line ends before the text does. */
+function __aiTextOverflows(tf) {
+  try {
+    if (tf.kind !== TextType.AREATEXT && tf.kind !== TextType.PATHTEXT) return false;
+    var total = tf.textRange.characters.length;
+    if (total === 0) return false;
+    if (tf.lines.length === 0) return true;
+    var last = tf.lines[tf.lines.length - 1];
+    var end = last.characterOffset + last.characters.length;
+    return end < total - 1;
+  } catch (_eO) {
+    return false;
+  }
+}
+
+/** Font runs of a text frame: consecutive characters with the same font, size and fill. */
+function __aiFontRuns(tf, maxRuns) {
+  var runs = [];
+  var chars = tf.textRange.characters;
+  var n = Math.min(chars.length, 4000);
+  var cur = null;
+  for (var i = 0; i < n; i++) {
+    var a = chars[i].characterAttributes;
+    var fam = "",
+      sty = "",
+      ps = "";
+    try {
+      fam = String(a.textFont.family);
+      sty = String(a.textFont.style);
+      ps = String(a.textFont.name);
+    } catch (_eF) {}
+    var size = a.size;
+    var fill = null;
+    try {
+      fill = __aiColorHex(a.fillColor);
+    } catch (_eC) {}
+    var key = ps + "|" + size + "|" + fill;
+    if (cur && cur.key === key) {
+      cur.length++;
+      continue;
+    }
+    if (runs.length >= (maxRuns || 40)) break;
+    cur = { key: key, start: i, length: 1, fontFamily: fam, fontStyle: sty, postScriptName: ps, size: size, leading: a.autoLeading ? "auto" : a.leading, tracking: a.tracking, fill: fill };
+    runs.push(cur);
+  }
+  for (var r = 0; r < runs.length; r++) delete runs[r].key;
+  return runs;
+}
+
+/** Does the item match the search criteria? (typename, names, layer, colours, fonts, text). */
+function __aiMatches(it, c, abRect) {
+  if (c.typename && it.typename !== c.typename) return false;
+  if (c.name && it.name !== c.name) return false;
+  if (c.nameContains && String(it.name).toLowerCase().indexOf(String(c.nameContains).toLowerCase()) === -1) return false;
+  if (c.layerName && (!it.layer || it.layer.name !== c.layerName)) return false;
+  if (abRect && !__aiIntersects(it.visibleBounds, abRect)) return false;
+  var t = it.typename;
+  if (c.fillColor) {
+    var fh = null;
+    if (t === "PathItem" && it.filled) fh = __aiColorHex(it.fillColor);
+    else if (t === "TextFrame") fh = __aiColorHex(it.textRange.characterAttributes.fillColor);
+    if (!fh || fh !== String(c.fillColor).toUpperCase()) return false;
+  }
+  if (c.strokeColor) {
+    var sh = null;
+    if (t === "PathItem" && it.stroked) sh = __aiColorHex(it.strokeColor);
+    if (!sh || sh !== String(c.strokeColor).toUpperCase()) return false;
+  }
+  if (c.fontFamily || c.textContains) {
+    if (t !== "TextFrame") return false;
+    if (c.textContains && String(it.contents).toLowerCase().indexOf(String(c.textContains).toLowerCase()) === -1) return false;
+    if (c.fontFamily) {
+      var runs = __aiFontRuns(it, 40);
+      var hit = false;
+      for (var r = 0; r < runs.length; r++) {
+        if (runs[r].fontFamily.toLowerCase() === String(c.fontFamily).toLowerCase() && (!c.fontStyle || runs[r].fontStyle.toLowerCase() === String(c.fontStyle).toLowerCase())) hit = true;
+      }
+      if (!hit) return false;
+    }
+  }
+  if (typeof c.maxStrokeWidth === "number" && !(t === "PathItem" && it.stroked && it.strokeWidth <= c.maxStrokeWidth)) return false;
+  return true;
+}
+
+/** Installed font by PostScript name, or by family + style. */
+function __aiResolveFont(spec) {
+  if (!spec) return null;
+  if (spec.font) {
+    try {
+      return app.textFonts.getByName(spec.font);
+    } catch (_eN) {}
+  }
+  var fam = spec.fontFamily ? String(spec.fontFamily).toLowerCase() : null;
+  var sty = spec.fontStyle ? String(spec.fontStyle).toLowerCase() : null;
+  if (!fam) {
+    if (spec.font) __mcpFail("FONT_NOT_FOUND", "Font '" + spec.font + "' is not installed (PostScript name). Use ps_list_fonts / fontFamily + fontStyle.");
+    return null;
+  }
+  var firstOfFamily = null;
+  for (var i = 0; i < app.textFonts.length; i++) {
+    var f = app.textFonts[i];
+    if (String(f.family).toLowerCase() !== fam) continue;
+    if (!firstOfFamily) firstOfFamily = f;
+    if (!sty || String(f.style).toLowerCase() === sty) return f;
+  }
+  if (firstOfFamily && !sty) return firstOfFamily;
+  __mcpFail("FONT_NOT_FOUND", "Font family '" + spec.fontFamily + "'" + (sty ? " style '" + spec.fontStyle + "'" : "") + " is not installed.");
+  return null;
+}
+
+/** A text range of `len` characters starting at `start` (TextRange.length is writable in Illustrator). */
+function __aiCharRange(tf, start, len) {
+  var r = tf.textRange.characters[start];
+  if (len > 1) r.length = len;
+  return r;
+}
+
+function __aiEscapeRe(s) {
+  return String(s).replace(/[\\^$.*+?()[\]{}|\/]/g, "\\$&");
+}
+
+/* ---------- path cleanup ---------- */
+function __aiBezPoint(p0, c0, c1, p1, t) {
+  var u = 1 - t;
+  return [
+    u * u * u * p0[0] + 3 * u * u * t * c0[0] + 3 * u * t * t * c1[0] + t * t * t * p1[0],
+    u * u * u * p0[1] + 3 * u * u * t * c0[1] + 3 * u * t * t * c1[1] + t * t * t * p1[1]
+  ];
+}
+
+function __aiRdp(pts, eps) {
+  if (pts.length < 3) return pts.slice(0);
+  var keep = [];
+  for (var k = 0; k < pts.length; k++) keep.push(false);
+  keep[0] = keep[pts.length - 1] = true;
+  var stack = [[0, pts.length - 1]];
+  while (stack.length) {
+    var seg = stack.pop();
+    var a = pts[seg[0]],
+      b = pts[seg[1]];
+    var dx = b[0] - a[0],
+      dy = b[1] - a[1];
+    var len = Math.sqrt(dx * dx + dy * dy) || 1e-9;
+    var best = -1,
+      bestD = 0;
+    for (var i = seg[0] + 1; i < seg[1]; i++) {
+      var d = Math.abs(dy * pts[i][0] - dx * pts[i][1] + b[0] * a[1] - b[1] * a[0]) / len;
+      if (d > bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    if (best > 0 && bestD > eps) {
+      keep[best] = true;
+      stack.push([seg[0], best]);
+      stack.push([best, seg[1]]);
+    }
+  }
+  var out = [];
+  for (var j = 0; j < pts.length; j++) if (keep[j]) out.push(pts[j]);
+  return out;
+}
+
+function __aiAngleAt(prev, p, next) {
+  var ax = prev[0] - p[0],
+    ay = prev[1] - p[1],
+    bx = next[0] - p[0],
+    by = next[1] - p[1];
+  var la = Math.sqrt(ax * ax + ay * ay),
+    lb = Math.sqrt(bx * bx + by * by);
+  if (!la || !lb) return 180;
+  var cos = (ax * bx + ay * by) / (la * lb);
+  return (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
+}
+
+/** Rewrites one PathItem: simplify (fewer anchors within `tolerance` pt, then smooth handles) or smooth (same anchors). */
+function __aiCleanupOne(path, mode, tolerance, smoothing, cornerAngle) {
+  var pp = path.pathPoints;
+  var n = pp.length;
+  if (n < 3) return null;
+  var closed = path.closed;
+  var before = n;
+  var anchors;
+  if (mode === "simplify") {
+    var samples = [];
+    var segs = closed ? n : n - 1;
+    for (var s = 0; s < segs; s++) {
+      var a = pp[s],
+        b = pp[(s + 1) % n];
+      for (var k = 0; k < 8; k++) samples.push(__aiBezPoint(a.anchor, a.rightDirection, b.leftDirection, b.anchor, k / 8));
+    }
+    if (!closed) samples.push(pp[n - 1].anchor);
+    else samples.push(pp[0].anchor);
+    if (closed) {
+      // a closed loop starts and ends on the same point: split it at the sample farthest from the start
+      var far = 0,
+        farD = -1;
+      for (var fi = 1; fi < samples.length - 1; fi++) {
+        var ddx = samples[fi][0] - samples[0][0],
+          ddy = samples[fi][1] - samples[0][1];
+        if (ddx * ddx + ddy * ddy > farD) {
+          farD = ddx * ddx + ddy * ddy;
+          far = fi;
+        }
+      }
+      var firstHalf = __aiRdp(samples.slice(0, far + 1), tolerance);
+      var secondHalf = __aiRdp(samples.slice(far), tolerance);
+      anchors = firstHalf.concat(secondHalf.slice(1));
+      anchors.pop(); // the last sample repeats the first anchor
+    } else {
+      anchors = __aiRdp(samples, tolerance);
+    }
+    if (anchors.length < (closed ? 3 : 2)) return null;
+  } else {
+    anchors = [];
+    for (var q = 0; q < n; q++) anchors.push(pp[q].anchor);
+  }
+  var m = anchors.length;
+  var handles = [];
+  for (var i = 0; i < m; i++) {
+    var prev = anchors[i > 0 ? i - 1 : (closed ? m - 1 : 0)];
+    var next = anchors[i < m - 1 ? i + 1 : (closed ? 0 : m - 1)];
+    var p = anchors[i];
+    var isEnd = !closed && (i === 0 || i === m - 1);
+    var corner = isEnd || __aiAngleAt(prev, p, next) < cornerAngle;
+    if (corner) {
+      handles.push({ l: p, r: p, corner: true });
+      continue;
+    }
+    var tx = ((next[0] - prev[0]) / 6) * smoothing,
+      ty = ((next[1] - prev[1]) / 6) * smoothing;
+    handles.push({ l: [p[0] - tx, p[1] - ty], r: [p[0] + tx, p[1] + ty], corner: false });
+  }
+  if (mode === "smooth") {
+    // blend with the existing handles: smoothing 0 keeps them, 1 replaces them
+    for (var h = 0; h < m; h++) {
+      if (handles[h].corner) {
+        handles[h].l = pp[h].leftDirection;
+        handles[h].r = pp[h].rightDirection;
+      }
+    }
+  }
+  path.setEntirePath(anchors);
+  for (var w = 0; w < m; w++) {
+    var pt = path.pathPoints[w];
+    pt.leftDirection = handles[w].l; // Illustrator: leftDirection = incoming handle
+    pt.rightDirection = handles[w].r; // rightDirection = outgoing handle
+    pt.pointType = handles[w].corner ? PointType.CORNER : PointType.SMOOTH;
+  }
+  return { before: before, after: m };
+}
+
+function __aiPathsOf(item, out) {
+  var t = item.typename;
+  if (t === "PathItem") out.push(item);
+  else if (t === "CompoundPathItem") for (var i = 0; i < item.pathItems.length; i++) out.push(item.pathItems[i]);
+  else if (t === "GroupItem") for (var j = 0; j < item.pageItems.length; j++) __aiPathsOf(item.pageItems[j], out);
+  return out;
+}
+
+/* ---------- artboard presets (points; px = pt at 72 ppi) ---------- */
+var __AI_ARTBOARD_PRESETS = {
+  "instagram post 3:4": [1080, 1440],
+  "instagram post 4:5": [1080, 1350],
+  "instagram square": [1080, 1080],
+  "instagram story": [1080, 1920],
+  "reels": [1080, 1920],
+  "tiktok": [1080, 1920],
+  "facebook post": [1080, 1350],
+  "facebook cover": [820, 312],
+  "linkedin post": [1200, 627],
+  "linkedin banner": [1584, 396],
+  "x post": [1600, 900],
+  "youtube thumbnail": [1280, 720],
+  "youtube banner": [2560, 1440],
+  "pinterest pin": [1000, 1500],
+  "hd 1080p": [1920, 1080],
+  "4k uhd": [3840, 2160],
+  "a3": [841.89, 1190.55],
+  "a4": [595.28, 841.89],
+  "a5": [419.53, 595.28],
+  "a6": [297.64, 419.53],
+  "letter": [612, 792],
+  "legal": [612, 1008],
+  "tabloid": [792, 1224],
+  "business card 90x50 mm": [255.12, 141.73],
+  "business card 3.5x2 in": [252, 144],
+  "flyer dl 99x210 mm": [280.63, 595.28]
+};
+
+function __aiPresetSize(name, orientation) {
+  var key = String(name).toLowerCase();
+  var sz = __AI_ARTBOARD_PRESETS[key];
+  if (!sz) {
+    for (var k in __AI_ARTBOARD_PRESETS) {
+      if (k.indexOf(key) !== -1) {
+        sz = __AI_ARTBOARD_PRESETS[k];
+        break;
+      }
+    }
+  }
+  if (!sz) {
+    var names = [];
+    for (var n in __AI_ARTBOARD_PRESETS) names.push(n);
+    __mcpFail("INVALID_PARAMS", "Unknown artboard preset '" + name + "'. Presets: " + names.join(", "));
+  }
+  var w = sz[0],
+    h = sz[1];
+  if (orientation === "landscape" && h > w) {
+    var t = w;
+    w = h;
+    h = t;
+  }
+  if (orientation === "portrait" && w > h) {
+    var t2 = w;
+    w = h;
+    h = t2;
+  }
+  return [w, h];
+}
+
+function __aiArtboardInfo(doc, i) {
+  var r = doc.artboards[i].artboardRect;
+  return { index: i, name: String(doc.artboards[i].name), rect: r, x: r[0], y: -r[1], width: r[2] - r[0], height: r[1] - r[3], active: doc.artboards.getActiveArtboardIndex() === i };
+}
+
+function __aiArtboardIndex(doc, params) {
+  if (typeof params.index === "number") {
+    if (params.index < 0 || params.index >= doc.artboards.length) __mcpFail("INVALID_PARAMS", "Artboard index " + params.index + " is out of range (0-" + (doc.artboards.length - 1) + ").");
+    return params.index;
+  }
+  if (params.artboardName) {
+    for (var i = 0; i < doc.artboards.length; i++) if (String(doc.artboards[i].name) === params.artboardName) return i;
+    __mcpFail("INVALID_PARAMS", "No artboard called '" + params.artboardName + "'.");
+  }
+  return doc.artboards.getActiveArtboardIndex();
+}
+
+/** Scales the art of an artboard from rect `from` to rect `to` (positions follow each axis, size uniform when keepAspect). */
+function __aiScaleContent(items, from, to, keepAspect) {
+  var sx = (to[2] - to[0]) / (from[2] - from[0]);
+  var sy = (to[1] - to[3]) / (from[1] - from[3]);
+  var su = keepAspect ? Math.min(sx, sy) : null;
+  var moved = 0;
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i];
+    if (__aiIsInHiddenOrLocked(it)) continue;
+    var b = it.visibleBounds;
+    var cx = (b[0] + b[2]) / 2,
+      cy = (b[1] + b[3]) / 2;
+    var ncx = to[0] + (cx - from[0]) * sx;
+    var ncy = to[1] - (from[1] - cy) * sy;
+    var fx = su !== null ? su : sx,
+      fy = su !== null ? su : sy;
+    it.resize(fx * 100, fy * 100, true, true, true, true, Math.sqrt(fx * fy) * 100, Transformation.CENTER);
+    var nb = it.visibleBounds;
+    it.translate(ncx - (nb[0] + nb[2]) / 2, ncy - (nb[1] + nb[3]) / 2);
+    moved++;
+  }
+  return moved;
+}
+
+function __aiProduction(action, params) {
+  /* ----- artboards: the operations beyond add / setActive / remove ----- */
+  if (action === "ai.artboard.manage" && params.operation && !/^(add|setActive|remove)$/.test(params.operation)) {
+    var docA = __aiRequireDoc();
+    var op = params.operation;
+    if (op === "list") {
+      var all = [];
+      for (var a = 0; a < docA.artboards.length; a++) all.push(__aiArtboardInfo(docA, a));
+      return { artboards: all, note: "x/y = top-left on the canvas, y down; rect = Illustrator [left, top, right, bottom], y up." };
+    }
+    if (op === "presets") {
+      var list = [];
+      for (var pn in __AI_ARTBOARD_PRESETS) list.push({ name: pn, width: __AI_ARTBOARD_PRESETS[pn][0], height: __AI_ARTBOARD_PRESETS[pn][1] });
+      return { presets: list, units: "pt (= px at 72 ppi)" };
+    }
+    var idx = __aiArtboardIndex(docA, params);
+    var ab = docA.artboards[idx];
+    var r = ab.artboardRect;
+    var w = r[2] - r[0],
+      h = r[1] - r[3];
+    if (op === "rename") {
+      if (!params.newName) __mcpFail("INVALID_PARAMS", "rename needs newName.");
+      ab.name = params.newName;
+      return { operation: op, artboard: __aiArtboardInfo(docA, idx) };
+    }
+    if (op === "duplicate") {
+      var gap = typeof params.gap === "number" ? params.gap : 40;
+      var dx = w + gap;
+      var nr = [r[0] + dx, r[1], r[2] + dx, r[3]];
+      if (typeof params.x === "number" && typeof params.y === "number") {
+        nr = [params.x, -params.y, params.x + w, -params.y - h];
+        dx = nr[0] - r[0];
+      }
+      var dy = nr[1] - r[1];
+      var content = params.withContent !== false ? __aiTopLevelIn(docA, r) : [];
+      var nab = docA.artboards.add(nr);
+      nab.name = params.newName || String(ab.name) + " copy";
+      var copied = 0,
+        skipped = 0;
+      for (var c = 0; c < content.length; c++) {
+        if (__aiIsInHiddenOrLocked(content[c])) {
+          skipped++;
+          continue;
+        }
+        var dup = content[c].duplicate(content[c], ElementPlacement.PLACEBEFORE);
+        dup.translate(dx, dy);
+        copied++;
+      }
+      return { operation: op, artboard: __aiArtboardInfo(docA, docA.artboards.length - 1), copiedObjects: copied, skippedLockedOrHidden: skipped };
+    }
+    if (op === "move") {
+      var moves = params.moves instanceof Array ? params.moves : [{ index: idx, x: params.x, y: params.y }];
+      var snap = [];
+      for (var mv = 0; mv < moves.length; mv++) {
+        var mi = moves[mv].index;
+        var mr = docA.artboards[mi].artboardRect;
+        snap.push({ index: mi, rect: mr, items: params.moveContent !== false ? __aiTopLevelIn(docA, mr) : [] });
+      }
+      var out = [];
+      for (var s2 = 0; s2 < snap.length; s2++) {
+        var m0 = moves[s2];
+        var r0 = snap[s2].rect;
+        var nx = typeof m0.x === "number" ? m0.x : r0[0];
+        var ny = typeof m0.y === "number" ? -m0.y : r0[1];
+        var ddx = nx - r0[0],
+          ddy = ny - r0[1];
+        docA.artboards[snap[s2].index].artboardRect = [r0[0] + ddx, r0[1] + ddy, r0[2] + ddx, r0[3] + ddy];
+        for (var it2 = 0; it2 < snap[s2].items.length; it2++) if (!__aiIsInHiddenOrLocked(snap[s2].items[it2])) snap[s2].items[it2].translate(ddx, ddy);
+        out.push(__aiArtboardInfo(docA, snap[s2].index));
+      }
+      return { operation: op, artboards: out };
+    }
+    if (op === "resize") {
+      var nw = w,
+        nh = h;
+      if (params.preset) {
+        var ps = __aiPresetSize(params.preset, params.orientation);
+        nw = ps[0];
+        nh = ps[1];
+      } else if (typeof params.scale === "number") {
+        nw = w * params.scale;
+        nh = h * params.scale;
+      } else {
+        if (typeof params.width === "number") nw = params.width;
+        if (typeof params.height === "number") nh = params.height;
+      }
+      var nr2 = params.anchor === "center" ? [r[0] + (w - nw) / 2, r[1] - (h - nh) / 2, r[0] + (w - nw) / 2 + nw, r[1] - (h - nh) / 2 - nh] : [r[0], r[1], r[0] + nw, r[1] - nh];
+      var items = params.scaleContent ? __aiTopLevelIn(docA, r) : [];
+      ab.artboardRect = nr2;
+      var scaled = params.scaleContent ? __aiScaleContent(items, r, nr2, params.keepAspect !== false) : 0;
+      return { operation: op, artboard: __aiArtboardInfo(docA, idx), scaledObjects: scaled };
+    }
+    if (op === "fitToArt") {
+      var pool = [];
+      if (params.uuids instanceof Array && params.uuids.length) pool = __aiCollectItems(docA, { uuids: params.uuids, useSelection: false });
+      else if (params.scope === "all") {
+        for (var pa = 0; pa < docA.pageItems.length; pa++) if (docA.pageItems[pa].parent.typename === "Layer") pool.push(docA.pageItems[pa]);
+      } else if (params.scope === "selection") pool = __aiCollectItems(docA, { useSelection: true });
+      else pool = __aiTopLevelIn(docA, r);
+      if (!pool.length) __mcpFail("INVALID_PARAMS", "No artwork to fit the artboard to.");
+      var bs = [];
+      for (var pb = 0; pb < pool.length; pb++) bs.push(pool[pb].visibleBounds);
+      var u = __aiUnion(bs);
+      var pad = typeof params.padding === "number" ? params.padding : 0;
+      ab.artboardRect = [u[0] - pad, u[1] + pad, u[2] + pad, u[3] - pad];
+      return { operation: op, artboard: __aiArtboardInfo(docA, idx), objects: pool.length };
+    }
+    __mcpFail("INVALID_PARAMS", "Unsupported artboard operation: " + op);
+  }
+
+  if (action === "ai.artboard.manage" && params.operation === "add" && (params.preset || typeof params.width === "number")) {
+    var docN = __aiRequireDoc();
+    var sz = params.preset ? __aiPresetSize(params.preset, params.orientation) : [params.width, params.height || params.width];
+    var last = docN.artboards[docN.artboards.length - 1].artboardRect;
+    var gapN = typeof params.gap === "number" ? params.gap : 40;
+    var left = typeof params.x === "number" ? params.x : last[2] + gapN;
+    var top = typeof params.y === "number" ? -params.y : last[1];
+    var added = docN.artboards.add([left, top, left + sz[0], top - sz[1]]);
+    if (params.name) added.name = params.name;
+    return { operation: "add", artboard: __aiArtboardInfo(docN, docN.artboards.length - 1), count: docN.artboards.length };
+  }
+
+  /* ----- find by style (colour, font, text): searches nested objects too ----- */
+  if (action === "ai.item.find" && (params.fillColor || params.strokeColor || params.fontFamily || params.textContains || typeof params.maxStrokeWidth === "number")) {
+    var docFS = __aiRequireDoc();
+    var abFS = __aiArtboardRect(docFS, params.artboardIndex);
+    var limFS = params.limit || 200;
+    var outFS = [];
+    var nFS = 0;
+    for (var fs = 0; fs < docFS.pageItems.length; fs++) {
+      var cand = docFS.pageItems[fs];
+      if (!__aiMatches(cand, params, null)) continue;
+      nFS++;
+      if (outFS.length < limFS) outFS.push(__aiDescribeItem(cand, abFS));
+    }
+    return { total: docFS.pageItems.length, matched: nFS, count: outFS.length, items: outFS, coordinateNote: "x/y = top-left from the artboard's top-left, y grows downward, in points." };
+  }
+
+  /* ----- inspection ----- */
+  if (action === "ai.item.inspect") {
+    var docI = __aiRequireDoc();
+    var abI = __aiArtboardRect(docI, params.artboardIndex);
+    var targets = __aiCollectItems(docI, params);
+    var res = [];
+    for (var i = 0; i < targets.length && i < 100; i++) {
+      var it = targets[i];
+      var t = it.typename;
+      var e = { uuid: __aiUuid(it), name: String(it.name || ""), typename: String(t), layer: it.layer ? String(it.layer.name) : null };
+      e.visible = __aiBox(it.visibleBounds, abI);
+      e.geometric = __aiBox(it.geometricBounds, abI);
+      e.note = "visible includes stroke and effects; geometric is the path only (use it to size new geometry)";
+      try {
+        e.opacity = it.opacity;
+        e.blendMode = __aiEnumName(it.blendingMode);
+      } catch (_eO) {}
+      e.hidden = Boolean(it.hidden);
+      e.locked = Boolean(it.locked);
+      if (t === "PathItem") {
+        e.appearance = {
+          fill: it.filled ? __aiDescribeColor(it.fillColor) : { type: "none" },
+          stroke: it.stroked ? __aiDescribeColor(it.strokeColor) : { type: "none" },
+          strokeWidth: it.stroked ? it.strokeWidth : 0,
+          strokeDashes: it.stroked ? it.strokeDashes : [],
+          strokeCap: __aiEnumName(it.strokeCap),
+          strokeJoin: __aiEnumName(it.strokeJoin),
+          fillOverprint: it.fillOverprint,
+          strokeOverprint: it.strokeOverprint
+        };
+        e.geometry = { closed: it.closed, points: it.pathPoints.length, area: Math.abs(Math.round(it.area * 100) / 100), clipping: it.clipping, guides: it.guides };
+      } else if (t === "CompoundPathItem") {
+        e.geometry = { paths: it.pathItems.length };
+        if (it.pathItems.length) {
+          var p0 = it.pathItems[0];
+          e.appearance = { fill: p0.filled ? __aiDescribeColor(p0.fillColor) : { type: "none" }, stroke: p0.stroked ? __aiDescribeColor(p0.strokeColor) : { type: "none" }, strokeWidth: p0.stroked ? p0.strokeWidth : 0 };
+        }
+      } else if (t === "GroupItem") {
+        var kinds = {};
+        for (var g = 0; g < it.pageItems.length; g++) kinds[it.pageItems[g].typename] = (kinds[it.pageItems[g].typename] || 0) + 1;
+        e.group = { children: it.pageItems.length, childTypes: kinds, clipped: it.clipped };
+      } else if (t === "TextFrame") {
+        var para = null;
+        try {
+          para = __aiEnumName(it.textRange.paragraphAttributes.justification);
+        } catch (_eJ) {}
+        e.text = {
+          kind: __aiEnumName(it.kind),
+          contents: String(it.contents).substring(0, 500),
+          characters: it.textRange.characters.length,
+          overflow: __aiTextOverflows(it),
+          justification: para,
+          runs: __aiFontRuns(it, params.maxRuns || 30)
+        };
+      } else if (t === "PlacedItem" || t === "RasterItem") {
+        var img = { effectivePpi: __aiEffectivePpi(it), embedded: t === "RasterItem" };
+        try {
+          img.file = it.file ? String(it.file.fsName) : null;
+        } catch (_eFile) {
+          img.missingLink = true;
+        }
+        try {
+          if (t === "RasterItem") img.colorSpace = __aiEnumName(it.imageColorSpace);
+        } catch (_eCs) {}
+        e.image = img;
+      } else if (t === "SymbolItem") {
+        try {
+          e.symbol = String(it.symbol.name);
+        } catch (_eSy) {}
+      }
+      res.push(e);
+    }
+    return { count: res.length, items: res, coordinateNote: "x/y from the artboard's top-left, y down, points." };
+  }
+
+  /* ----- find + modify in one pass ----- */
+  if (action === "ai.item.modifyMatching") {
+    var docM = __aiRequireDoc();
+    var crit = params.where || {};
+    var abM = typeof crit.artboardIndex === "number" ? docM.artboards[crit.artboardIndex].artboardRect : null;
+    var set = params.set || {};
+    var font = set.font || set.fontFamily ? __aiResolveFont(set) : null;
+    var fillC = set.fillColor ? __aiParseColor(set.fillColor) : null;
+    var strokeC = set.strokeColor ? __aiParseColor(set.strokeColor) : null;
+    var matched = 0,
+      updated = 0,
+      skipped = 0,
+      uu = [];
+    for (var k = 0; k < docM.pageItems.length; k++) {
+      var itm = docM.pageItems[k];
+      if (!__aiMatches(itm, crit, abM)) continue;
+      matched++;
+      if (__aiIsInHiddenOrLocked(itm) && set.hidden === undefined && set.locked === undefined) {
+        skipped++;
+        continue;
+      }
+      if (params.dryRun) {
+        if (uu.length < 200) uu.push(__aiUuid(itm));
+        continue;
+      }
+      if (fillC || strokeC || typeof set.strokeWidth === "number") __aiPaint(itm, fillC, strokeC, set.strokeWidth);
+      if (typeof set.opacity === "number") itm.opacity = set.opacity;
+      if (typeof set.hidden === "boolean") itm.hidden = set.hidden;
+      if (typeof set.locked === "boolean") itm.locked = set.locked;
+      if (itm.typename === "TextFrame") {
+        if (font) itm.textRange.characterAttributes.textFont = font;
+        if (typeof set.fontSize === "number") itm.textRange.characterAttributes.size = set.fontSize;
+      }
+      updated++;
+      if (uu.length < 200) uu.push(__aiUuid(itm));
+    }
+    return { matched: matched, updated: params.dryRun ? 0 : updated, skippedLockedOrHidden: skipped, dryRun: Boolean(params.dryRun), uuids: uu };
+  }
+
+  /* ----- style-preserving text replace ----- */
+  if (action === "ai.text.replace") {
+    var docT = __aiRequireDoc();
+    if (!params.search) __mcpFail("INVALID_PARAMS", "search is required.");
+    var frames = [];
+    if ((params.uuids instanceof Array && params.uuids.length) || (params.itemNames instanceof Array && params.itemNames.length)) {
+      var picked = __aiCollectItems(docT, { uuids: params.uuids, itemNames: params.itemNames, useSelection: false });
+      for (var pf = 0; pf < picked.length; pf++) if (picked[pf].typename === "TextFrame") frames.push(picked[pf]);
+    } else {
+      var abT = typeof params.artboardIndex === "number" ? docT.artboards[params.artboardIndex].artboardRect : null;
+      for (var tf = 0; tf < docT.textFrames.length; tf++) {
+        if (abT && !__aiIntersects(docT.textFrames[tf].visibleBounds, abT)) continue;
+        frames.push(docT.textFrames[tf]);
+      }
+    }
+    var src = __aiEscapeRe(params.search);
+    if (params.wholeWord) src = "(^|[^A-Za-z0-9_\\u00C0-\\u024F])(" + src + ")(?=$|[^A-Za-z0-9_\\u00C0-\\u024F])";
+    else src = "()(" + src + ")";
+    var re = new RegExp(src, params.caseSensitive ? "g" : "gi");
+    var total = 0,
+      changedFrames = [],
+      skippedFrames = [];
+    for (var f2 = 0; f2 < frames.length; f2++) {
+      var fr = frames[f2];
+      if (__aiIsInHiddenOrLocked(fr)) {
+        skippedFrames.push({ uuid: __aiUuid(fr), reason: "locked or hidden" });
+        continue;
+      }
+      var text = String(fr.textRange.contents);
+      var hits = [];
+      var mm;
+      re.lastIndex = 0;
+      while ((mm = re.exec(text)) !== null) {
+        hits.push(mm.index + mm[1].length);
+        if (params.occurrences === "first") break;
+        if (mm[0].length === 0) re.lastIndex++;
+      }
+      if (!hits.length) continue;
+      for (var hi = hits.length - 1; hi >= 0; hi--) {
+        var rng = __aiCharRange(fr, hits[hi], params.search.length);
+        rng.contents = String(params.replace);
+      }
+      total += hits.length;
+      changedFrames.push({ uuid: __aiUuid(fr), name: String(fr.name || ""), replacements: hits.length, overflowAfter: __aiTextOverflows(fr) });
+      if (params.occurrences === "first") break;
+    }
+    return { replacements: total, frames: changedFrames, skipped: skippedFrames, note: "Each replacement keeps the style of the first character it replaces." };
+  }
+
+  /* ----- replace one font with another, document-wide ----- */
+  if (action === "ai.text.replaceFont") {
+    var docF2 = __aiRequireDoc();
+    var findFam = String(params.findFontFamily || "").toLowerCase();
+    var findSty = params.findFontStyle ? String(params.findFontStyle).toLowerCase() : null;
+    if (!findFam) __mcpFail("INVALID_PARAMS", "findFontFamily is required.");
+    var to = __aiResolveFont({ font: params.replaceFont, fontFamily: params.replaceFontFamily, fontStyle: params.replaceFontStyle });
+    var chars = 0,
+      framesF = 0;
+    for (var x = 0; x < docF2.textFrames.length; x++) {
+      var fx = docF2.textFrames[x];
+      if (__aiIsInHiddenOrLocked(fx)) continue;
+      var runs = __aiFontRuns(fx, 400);
+      var hitF = false;
+      for (var rr = 0; rr < runs.length; rr++) {
+        var ru = runs[rr];
+        if (ru.fontFamily.toLowerCase() !== findFam) continue;
+        if (findSty && ru.fontStyle.toLowerCase() !== findSty) continue;
+        __aiCharRange(fx, ru.start, ru.length).characterAttributes.textFont = to;
+        chars += ru.length;
+        hitF = true;
+      }
+      if (hitF) framesF++;
+    }
+    return { replacedCharacters: chars, frames: framesF, font: { family: String(to.family), style: String(to.style), postScriptName: String(to.name) } };
+  }
+
+  /* ----- path cleanup ----- */
+  if (action === "ai.path.cleanup") {
+    var docP = __aiRequireDoc();
+    var tgt = __aiCollectItems(docP, params);
+    var mode = params.mode === "smooth" ? "smooth" : "simplify";
+    var tol = typeof params.tolerance === "number" ? params.tolerance : 1;
+    var smooth = typeof params.smoothing === "number" ? params.smoothing : 1;
+    var corner = typeof params.cornerAngle === "number" ? params.cornerAngle : 100;
+    var paths = [];
+    for (var tt = 0; tt < tgt.length; tt++) __aiPathsOf(tgt[tt], paths);
+    var done = [],
+      before = 0,
+      after = 0;
+    for (var pi = 0; pi < paths.length; pi++) {
+      if (__aiIsInHiddenOrLocked(paths[pi])) continue;
+      var rsl = __aiCleanupOne(paths[pi], mode, tol, smooth, corner);
+      if (!rsl) continue;
+      before += rsl.before;
+      after += rsl.after;
+      done.push({ uuid: __aiUuid(paths[pi]), before: rsl.before, after: rsl.after });
+    }
+    var hint = null;
+    if (mode === "simplify" && done.length && after >= before) hint = "No anchor could go within " + tol + " pt: the wobble is bigger than the tolerance. Raise tolerance (about the size of the wobble) and run again.";
+    return { mode: mode, paths: done.length, anchorsBefore: before, anchorsAfter: after, hint: hint, items: done.slice(0, 100) };
+  }
+
+  /* ----- preflight ----- */
+  if (action === "ai.preflight") {
+    var docQ = __aiRequireDoc();
+    var intent = params.intent === "screen" ? "screen" : "print";
+    var minPpi = typeof params.minPpi === "number" ? params.minPpi : (intent === "print" ? 300 : 72);
+    var minText = typeof params.minTextSize === "number" ? params.minTextSize : (intent === "print" ? 6 : 8);
+    var minStroke = typeof params.minStroke === "number" ? params.minStroke : (intent === "print" ? 0.25 : 0.5);
+    var cmykDoc = docQ.documentColorSpace === DocumentColorSpace.CMYK;
+    var F = {};
+    var add = function (tag, display, item, facts) {
+      if (!F[tag]) F[tag] = { tag: tag, display: display, count: 0, objects: [] };
+      F[tag].count++;
+      if (F[tag].objects.length < 50) {
+        var o = { uuid: __aiUuid(item), name: String(item.name || ""), typename: String(item.typename) };
+        for (var fk in facts) o[fk] = facts[fk];
+        F[tag].objects.push(o);
+      }
+    };
+    var abRects = [];
+    for (var q = 0; q < docQ.artboards.length; q++) abRects.push(docQ.artboards[q].artboardRect);
+    var fontsUsed = {};
+    for (var z = 0; z < docQ.pageItems.length; z++) {
+      var pi2 = docQ.pageItems[z];
+      var ty = pi2.typename;
+      var insideAny = false;
+      for (var ar = 0; ar < abRects.length; ar++) if (__aiIntersects(pi2.visibleBounds, abRects[ar])) insideAny = true;
+      var topLevel = pi2.parent && pi2.parent.typename === "Layer";
+      if (topLevel && !insideAny) add("offArtboard", "Object outside every artboard", pi2, {});
+      if (topLevel && pi2.hidden) add("hidden", "Hidden object", pi2, {});
+      if (ty === "PathItem") {
+        if (pi2.pathPoints.length <= 1) add("strayPoint", "Stray point (path with one anchor)", pi2, {});
+        if (pi2.stroked && pi2.strokeWidth > 0 && pi2.strokeWidth < minStroke && !pi2.clipping) add("thinStroke", "Stroke thinner than " + minStroke + " pt", pi2, { strokeWidth: pi2.strokeWidth });
+        if (intent === "print") {
+          if (cmykDoc && ((pi2.filled && pi2.fillColor.typename === "RGBColor") || (pi2.stroked && pi2.strokeColor.typename === "RGBColor"))) add("rgbInCmyk", "RGB colour in a CMYK document", pi2, {});
+          if (pi2.filled && pi2.fillOverprint && __aiColorHex(pi2.fillColor) === "#FFFFFF") add("whiteOverprint", "White set to overprint (disappears in print)", pi2, {});
+          try {
+            if ((pi2.filled && pi2.fillColor.typename === "SpotColor" && String(pi2.fillColor.spot.name) === "[Registration]") || (pi2.stroked && pi2.strokeColor.typename === "SpotColor" && String(pi2.strokeColor.spot.name) === "[Registration]")) add("registrationColor", "Registration colour on artwork", pi2, {});
+          } catch (_eR) {}
+        }
+      } else if (ty === "TextFrame") {
+        if (String(pi2.contents) === "") add("emptyText", "Empty text frame", pi2, {});
+        if (__aiTextOverflows(pi2)) add("textOverflow", "Text does not fit its frame", pi2, { contents: String(pi2.contents).substring(0, 60) });
+        var runsQ = __aiFontRuns(pi2, 60);
+        var small = null;
+        for (var rq = 0; rq < runsQ.length; rq++) {
+          fontsUsed[runsQ[rq].postScriptName] = runsQ[rq].fontFamily + " " + runsQ[rq].fontStyle;
+          if (runsQ[rq].size < minText) small = runsQ[rq].size;
+        }
+        if (small !== null) add("smallText", "Text smaller than " + minText + " pt", pi2, { size: small });
+      } else if (ty === "PlacedItem" || ty === "RasterItem") {
+        var ppi = __aiEffectivePpi(pi2);
+        if (ppi !== null && ppi < minPpi) add("lowResolution", "Image below " + minPpi + " ppi", pi2, { effectivePpi: ppi });
+        if (ty === "PlacedItem") {
+          try {
+            if (!pi2.file || !pi2.file.exists) add("missingLink", "Linked file missing", pi2, {});
+          } catch (_eLk) {
+            add("missingLink", "Linked file missing", pi2, {});
+          }
+        } else {
+          add("embeddedImage", "Embedded image (not linked)", pi2, {});
+          try {
+            if (intent === "print" && cmykDoc && pi2.imageColorSpace === ImageColorSpace.RGB) add("rgbImage", "RGB image in a CMYK document", pi2, {});
+          } catch (_eIc) {}
+        }
+      }
+    }
+    var findings = [];
+    for (var tk in F) findings.push(F[tk]);
+    var spots = [];
+    for (var sp2 = 0; sp2 < docQ.spots.length; sp2++) {
+      var nm = String(docQ.spots[sp2].name);
+      if (nm !== "[Registration]") spots.push(nm);
+    }
+    var fl = [];
+    for (var fu in fontsUsed) fl.push({ postScriptName: fu, name: fontsUsed[fu] });
+    var docInfo = {
+      name: String(docQ.name),
+      colorMode: __aiEnumName(docQ.documentColorSpace),
+      rasterEffectsPpi: docQ.rasterEffectSettings ? docQ.rasterEffectSettings.resolution : null,
+      artboards: docQ.artboards.length,
+      spotColors: spots,
+      fonts: fl,
+      bleed: "not readable by script: check File > Document Setup"
+    };
+    if (intent === "print" && !cmykDoc) findings.push({ tag: "rgbDocument", display: "Document is RGB (print usually needs CMYK)", count: 1, objects: [] });
+    if (intent === "print" && docInfo.rasterEffectsPpi && docInfo.rasterEffectsPpi < 300) findings.push({ tag: "lowRasterEffects", display: "Raster effects at " + docInfo.rasterEffectsPpi + " ppi (print: 300)", count: 1, objects: [] });
+    return { intent: intent, thresholds: { minPpi: minPpi, minTextSize: minText, minStroke: minStroke }, document: docInfo, findings: findings, issues: findings.length };
+  }
+
+  /* ----- export: more formats, and specific objects ----- */
+  if (action === "ai.export.file" && params.uuids instanceof Array && params.uuids.length) {
+    var docE = __aiRequireDoc();
+    var picks = __aiCollectItems(docE, { uuids: params.uuids, useSelection: false });
+    var bb = [];
+    for (var pk = 0; pk < picks.length; pk++) bb.push(picks[pk].visibleBounds);
+    var ub = __aiUnion(bb);
+    var padE = typeof params.padding === "number" ? params.padding : 0;
+    var tmp = app.documents.add(docE.documentColorSpace, ub[2] - ub[0] + 2 * padE, ub[1] - ub[3] + 2 * padE);
+    try {
+      for (var pk2 = 0; pk2 < picks.length; pk2++) picks[pk2].duplicate(tmp.layers[0], ElementPlacement.PLACEATEND);
+      var tb = [];
+      for (var tq = 0; tq < tmp.pageItems.length; tq++) if (tmp.pageItems[tq].parent.typename === "Layer") tb.push(tmp.pageItems[tq].visibleBounds);
+      var tu = __aiUnion(tb);
+      tmp.artboards[0].artboardRect = [tu[0] - padE, tu[1] + padE, tu[2] + padE, tu[3] - padE];
+      var p2 = {};
+      for (var key in params) p2[key] = params[key];
+      p2.uuids = null;
+      p2.artboardIndex = 0;
+      p2.__tempDocument = true;
+      var r2 = __aiDispatch("ai.export.file", p2);
+      r2.objects = picks.length;
+      return r2;
+    } finally {
+      try {
+        tmp.close(SaveOptions.DONOTSAVECHANGES);
+      } catch (_eClose) {}
+      try {
+        app.activeDocument = docE;
+      } catch (_eAct) {}
+    }
+  }
+
+  if (action === "ai.export.file" && /^(pdf|eps|tiff|tif|psd|dxf|dwg|webp)$/i.test(String(params.format || ""))) {
+    var docX = __aiRequireDoc();
+    var fmtX = String(params.format).toLowerCase();
+    var out = __mcpPrepareOutputFile(params.filePath);
+    var abX = typeof params.artboardIndex === "number" ? params.artboardIndex : null;
+    var res2 = typeof params.resolution === "number" ? params.resolution : 300;
+    if (fmtX === "pdf" || fmtX === "eps") {
+      // saveAs re-targets the document to the new file: the original is reopened afterwards. An unsaved
+      // document (except the temporary one of an object export) would become the PDF itself, so it is refused.
+      var keep = null;
+      try {
+        keep = docX.fullName && docX.fullName.exists && !/\.(pdf|eps)$/i.test(docX.fullName.fsName) ? docX.fullName : null;
+      } catch (_eK) {}
+      if (!keep && !params.__tempDocument) __mcpFail("SAVE_REQUIRED", "Save the document as .ai first (ai_manage_document operation save with a .ai filePath): exporting an unsaved document to " + fmtX.toUpperCase() + " would turn it into that file.");
+      var so;
+      if (fmtX === "pdf") {
+        so = new PDFSaveOptions();
+        if (params.pdfPreset) so.pDFPreset = params.pdfPreset;
+        so.preserveEditability = false;
+        so.viewAfterSaving = false;
+      } else {
+        so = new EPSSaveOptions();
+        so.embedAllFonts = true;
+      }
+      if (abX !== null) {
+        so.saveMultipleArtboards = true;
+        so.artboardRange = String(abX + 1);
+      }
+      if (keep) docX.save();
+      docX.saveAs(out, so);
+      if (keep) __aiRestoreDocPath(app.activeDocument, keep);
+    } else if (fmtX === "webp") {
+      if (typeof ExportForScreensType === "undefined" || typeof ExportForScreensType.SE_WEBP === "undefined") __mcpFail("ACTION_NOT_SUPPORTED", "This Illustrator has no WebP export (needs Illustrator 2023 or newer).");
+      var stage = new Folder(Folder.temp.fsName + "/mcp_ai_webp_" + new Date().getTime());
+      __mcpEnsureFolder(stage);
+      var wo = new ExportForScreensOptionsWebP();
+      try {
+        wo.scaleType = ExportForScreensScaleType.SCALEBYFACTOR;
+        wo.scaleTypeValue = (typeof params.scale === "number" ? params.scale : 100) / 100;
+      } catch (_eW) {}
+      var wi = new ExportForScreensItemToExport();
+      wi.document = false;
+      wi.artboards = String((abX !== null ? abX : docX.artboards.getActiveArtboardIndex()) + 1);
+      docX.exportForScreens(stage, ExportForScreensType.SE_WEBP, wo, wi, "mcp_");
+      var prod = __aiFindFirstFile(stage, /\.webp$/i);
+      if (!prod) __mcpFail("SAVE_FAILED", "Illustrator produced no WebP file.");
+      if (out.exists) out.remove();
+      __mcpCopyFile(prod, out);
+      prod.remove();
+    } else if (fmtX === "dxf" || fmtX === "dwg") {
+      var ao = new ExportOptionsAutoCAD();
+      ao.exportFileFormat = fmtX === "dxf" ? AutoCADExportFileFormat.DXF : AutoCADExportFileFormat.DWG;
+      ao.exportSelectedArtOnly = false;
+      ao.alterPathsForAppearance = true;
+      ao.convertTextToOutlines = true;
+      docX.exportFile(out, ExportType.AUTOCAD, ao);
+    } else {
+      var prevA = docX.artboards.getActiveArtboardIndex();
+      if (abX !== null) docX.artboards.setActiveArtboardIndex(abX);
+      try {
+        if (fmtX === "psd") {
+          var po = new ExportOptionsPhotoshop();
+          po.resolution = res2;
+          po.antiAliasing = true;
+          po.writeLayers = params.layers !== false;
+          po.editableText = params.layers !== false;
+          po.imageColorSpace = docX.documentColorSpace === DocumentColorSpace.CMYK ? ImageColorSpace.CMYK : ImageColorSpace.RGB;
+          po.saveMultipleArtboards = true;
+          po.artboardRange = String(docX.artboards.getActiveArtboardIndex() + 1);
+          docX.exportFile(out, ExportType.PHOTOSHOP, po);
+        } else {
+          var to2 = new ExportOptionsTIFF();
+          to2.resolution = res2;
+          to2.antiAliasing = AntiAliasingMethod.ARTOPTIMIZED;
+          to2.imageColorSpace = docX.documentColorSpace === DocumentColorSpace.CMYK ? ImageColorSpace.CMYK : ImageColorSpace.RGB;
+          to2.lZWCompression = true;
+          to2.saveMultipleArtboards = true;
+          to2.artboardRange = String(docX.artboards.getActiveArtboardIndex() + 1);
+          docX.exportFile(out, ExportType.TIFF, to2);
+        }
+      } finally {
+        try {
+          docX.artboards.setActiveArtboardIndex(prevA);
+        } catch (_ePa) {}
+      }
+    }
+    // multi-artboard exports may add the artboard name to the file name: find what was written
+    var written = new File(out.fsName);
+    if (!written.exists) {
+      var base = out.name.replace(/\.[^.]+$/, "");
+      var extRe = fmtX === "tif" || fmtX === "tiff" ? "tiff?" : fmtX;
+      var cand = __aiFindFirstFile(out.parent, new RegExp("^" + __aiEscapeRe(base) + ".*\\." + extRe + "$", "i"));
+      if (cand) {
+        __mcpCopyFile(cand, out);
+        cand.remove();
+        written = new File(out.fsName);
+      }
+    }
+    if (!written.exists) __mcpFail("SAVE_FAILED", "Illustrator reported no error but " + out.fsName + " does not exist.");
+    return { exported: true, format: fmtX, filePath: out.fsName, bytes: written.length };
+  }
+
+  return undefined;
+}
+
 function __aiDispatch(action, params, _options) {
+  var __prod = __aiProduction(action, params || {});
+  if (__prod !== undefined) return __prod;
+
   if (action === "adobe.ping") {
     return { pong: true, app: "illustrator", version: String(app.version), documents: app.documents.length };
   }
@@ -1491,6 +2582,21 @@ function __aiDispatch(action, params, _options) {
         im.remove();
         continue;
       }
+      if (params.duplicate) {
+        // copies right above the original, each offset from the one before (artboard y down)
+        var nDup = typeof params.duplicate.count === "number" ? params.duplicate.count : 1;
+        var dxD = params.duplicate.offsetX || 0,
+          dyD = params.duplicate.offsetY || 0;
+        var lastD = im;
+        for (var cd = 0; cd < nDup; cd++) {
+          var cp = lastD.duplicate(lastD, ElementPlacement.PLACEBEFORE);
+          cp.translate(dxD, -dyD);
+          if (params.duplicate.name) cp.name = nDup > 1 ? params.duplicate.name + " " + (cd + 1) : params.duplicate.name;
+          outM.push(__aiDescribeItem(cp, rectM));
+          lastD = cp;
+        }
+        continue;
+      }
       if (params.name && itemsM.length === 1) im.name = String(params.name);
       if (params.size) {
         if (typeof params.size.width === "number") im.width = params.size.width;
@@ -1517,6 +2623,18 @@ function __aiDispatch(action, params, _options) {
       }
       if (fillM || strokeM || typeof params.strokeWidth === "number") __aiPaint(im, fillM, strokeM, params.strokeWidth);
       if (typeof params.hidden === "boolean") im.hidden = params.hidden;
+      if (typeof params.fillOverprint === "boolean" || typeof params.strokeOverprint === "boolean") {
+        var ovp = [];
+        __aiPathsOf(im, ovp);
+        for (var ov = 0; ov < ovp.length; ov++) {
+          if (typeof params.fillOverprint === "boolean") ovp[ov].fillOverprint = params.fillOverprint;
+          if (typeof params.strokeOverprint === "boolean") ovp[ov].strokeOverprint = params.strokeOverprint;
+        }
+        if (im.typename === "TextFrame") {
+          if (typeof params.fillOverprint === "boolean") im.textRange.characterAttributes.overprintFill = params.fillOverprint;
+          if (typeof params.strokeOverprint === "boolean") im.textRange.characterAttributes.overprintStroke = params.strokeOverprint;
+        }
+      }
       if (typeof params.locked === "boolean") im.locked = params.locked;
       if (params.moveToLayer) im.move(docM.layers.getByName(params.moveToLayer), ElementPlacement.PLACEATBEGINNING);
       if (params.zOrder) {

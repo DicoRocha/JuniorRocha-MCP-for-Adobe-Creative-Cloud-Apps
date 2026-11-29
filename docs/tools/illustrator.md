@@ -9,7 +9,7 @@ Shapes, paths, pathfinder, gradients, live effects, swatches, artboards and expo
 | [`ai_organize_objects`](#ai_organize_objects) | Organise an Illustrator document (each layer) in groups by meaning: text on a shape becomes a label group, an icon with its text (and the lines under it) an item group,… |
 | [`ai_get_document_info`](#ai_get_document_info) | Retrieve active Adobe Illustrator document metadata, dimensions, color space, artboards, layers, and page item counts. |
 | [`ai_manage_document`](#ai_manage_document) | Create, open, save, save-as, or close an Adobe Illustrator document (.ai, .svg, .eps, .pdf). |
-| [`ai_manage_artboards`](#ai_manage_artboards) | Add, activate, or remove artboards in the active Illustrator document. |
+| [`ai_manage_artboards`](#ai_manage_artboards) | Artboards of an Illustrator document: list, add (rect, width/height or a named preset, placed right of the last one), setActive, rename, duplicate (with its artwork, next to… |
 | [`ai_manage_layers`](#ai_manage_layers) | Add, rename, toggle visibility/lock, or delete layers in the active Illustrator document. |
 | [`ai_create_shape`](#ai_create_shape) | Create vector primitive shapes (rectangle, rounded rectangle, ellipse, polygon, star) in Illustrator with fill and stroke styling. |
 | [`ai_create_bezier_path`](#ai_create_bezier_path) | Draw custom precision vector paths and Bezier curves in Illustrator by specifying anchor points and left/right control handles. |
@@ -17,10 +17,10 @@ Shapes, paths, pathfinder, gradients, live effects, swatches, artboards and expo
 | [`ai_text_on_path`](#ai_text_on_path) | Text on a circular arc for seals, badges and stamps: 'text' runs over the top of the circle (outside), 'bottomText' under it, upright, in the same ring; both centred and… |
 | [`ai_get_artboard_preview`](#ai_get_artboard_preview) | Multimodal Visual Feedback: Export the active Illustrator artboard as a PNG24 preview and return it as inline base64 ImageContent so the AI can visually inspect the vector artwork. |
 | [`ai_batch_variants`](#ai_batch_variants) | Variations from a spreadsheet (Illustrator's answer to data-driven graphics): in an open template, page items are named after the data columns — text frames get the text,… |
-| [`ai_export_assets`](#ai_export_assets) | Export one Illustrator artboard to SVG, PNG24, or JPEG (scale in % for PNG/JPEG, e.g. |
+| [`ai_export_assets`](#ai_export_assets) | Export one Illustrator artboard, or only some objects (uuids), to SVG, PNG24, JPEG, WebP, TIFF, PSD (layers), PDF (with a PDF preset such as '[High Quality Print]' or… |
 | [`ai_center_text_in_shape`](#ai_center_text_in_shape) | Centres a text frame inside a shape (button, pill, tag) by the CAP HEIGHT of the text, which is how the eye reads it: the bounding box of a line with descenders or accents sits… |
 | [`ai_export_artboards`](#ai_export_artboards) | Export for Screens (File > Export > Export for Screens): every artboard, or a range, in ONE call — one file per artboard, named after the artboard. |
-| [`ai_find_objects`](#ai_find_objects) | Find existing objects in the active Illustrator document by name, type or layer. |
+| [`ai_find_objects`](#ai_find_objects) | Find existing objects in an Illustrator document by name, type, layer or style (fill, stroke, font, text). |
 | [`ai_modify_objects`](#ai_modify_objects) | Edit existing Illustrator objects (by uuid, name, layer or current selection): move to an artboard position, move by an offset, resize, scale, rotate, fill/stroke colour and… |
 | [`ai_apply_live_effect`](#ai_apply_live_effect) | Apply a non-destructive Illustrator Live Effect (Effect menu) to objects: dropShadow (offsetX=7, offsetY=7 (pt), blur=5, opacity=0.75 (0-1), color='#000000',… |
 | [`ai_graphic_style`](#ai_graphic_style) | List the document's Graphic Styles, or apply / merge one onto objects. |
@@ -38,6 +38,12 @@ Shapes, paths, pathfinder, gradients, live effects, swatches, artboards and expo
 | [`ai_recipe_logo_package`](#ai_recipe_logo_package) | Recipe: logo delivery package from the OPEN Illustrator document (approved logo on one artboard; an artboard named 'simbolo'/'icone'/'symbol' is used for the square marks). |
 | [`ai_recipe_carousel_artboards`](#ai_recipe_carousel_artboards) | Seamless Instagram carousel in Illustrator: a new document with count artboards side by side and NO space between them (named 01..NN, default 1080x1440 pt = px, 3:4), a layer… |
 | [`ai_recipe_pop_out`](#ai_recipe_pop_out) | Recipe: 'out of bounds' / pop-out portrait built with clipping masks in the OPEN Illustrator document (also asked for as: person coming out of a circle, breaking the frame). |
+| [`ai_preflight`](#ai_preflight) | Production check of an Illustrator document before delivery, in one pass, read only. |
+| [`ai_replace_text`](#ai_replace_text) | Find and replace text inside Illustrator text frames, keeping the formatting: each replacement takes the style of the first character it replaces (font, size, colour, tracking). |
+| [`ai_replace_font`](#ai_replace_font) | Replace one font with another everywhere in an Illustrator document (Find Font), leaving the other fonts of mixed frames untouched. |
+| [`ai_inspect_objects`](#ai_inspect_objects) | Read everything about objects in Illustrator, read only: visible bounds (with stroke and effects) and geometric bounds (path only: use these to size new geometry), opacity,… |
+| [`ai_modify_matching`](#ai_modify_matching) | Change MANY objects in one call: every object that matches 'where' gets 'set'. |
+| [`ai_cleanup_path`](#ai_cleanup_path) | Clean up messy or hand-drawn paths (traced, scanned, drawn with the pencil). |
 
 ## `ai_organize_objects`
 
@@ -76,14 +82,33 @@ Create, open, save, save-as, or close an Adobe Illustrator document (.ai, .svg, 
 
 ## `ai_manage_artboards`
 
-Add, activate, or remove artboards in the active Illustrator document.
+Artboards of an Illustrator document: list, add (rect, width/height or a named preset, placed right of the last one), setActive, rename, duplicate (with its artwork, next to it), move (several at once, artwork follows), resize (width/height, preset or scale; scaleContent scales the artwork with it), fitToArt (artwork of the artboard, all, selection or uuids), remove, presets (named sizes: Instagram post 3:4 1080x1440, story, A4, A5, Letter, business card...). For a new format of an existing design: duplicate, then resize with scaleContent. x/y = top-left on the canvas, y down, pt.
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
-| `operation` | `add` · `setActive` · `remove` |  |  Default: `"add"`. |
-| `name` | string |  |  |
-| `index` | integer |  | 0-based artboard index. |
-| `rect` | number[] |  | Illustrator artboard rectangle [left, top, right, bottom] where top > bottom (e.g. [0, 1080, 1920, 0]). |
+| `operation` | `list` · `add` · `setActive` · `rename` · `duplicate` · `move` · `resize` · `fitToArt` · `remove` · `presets` |  |  Default: `"add"`. |
+| `name` | string |  | add: name of the new artboard. |
+| `index` | integer |  | 0-based artboard index (default: active). |
+| `artboardName` | string |  | Artboard by name instead of index. |
+| `newName` | string |  | rename / duplicate: the new name. |
+| `rect` | number[] |  | add: Illustrator artboard rectangle [left, top, right, bottom] where top > bottom (e.g. [0, 1080, 1920, 0]). |
+| `preset` | string |  | add / resize: named size (operation presets lists them), e.g. 'instagram post 3:4', 'a4'. |
+| `orientation` | `portrait` · `landscape` |  |  |
+| `width` | number |  | add / resize: width in pt. |
+| `height` | number |  | add / resize: height in pt. |
+| `scale` | number |  | resize: factor (2 = double). |
+| `anchor` | `topLeft` · `center` |  | resize: corner that stays put (default topLeft). |
+| `scaleContent` | boolean |  | resize: scale the artwork with the artboard. |
+| `keepAspect` | boolean |  | resize with scaleContent: objects keep their proportions (default true). |
+| `x` | number |  | add / duplicate / move: new left on the canvas (pt). |
+| `y` | number |  | add / duplicate / move: new top on the canvas, y down (pt). |
+| `gap` | number |  | add / duplicate: space from the artboard on the left (default 40 pt). |
+| `withContent` | boolean |  | duplicate: copy the artwork too (default true). |
+| `moves` | object[] |  | move: several artboards in one call (their artwork follows unless moveContent false). |
+| `moveContent` | boolean |  |  |
+| `scope` | `artboard` · `all` · `selection` |  | fitToArt: which artwork (default the artboard's own). |
+| `uuids` | string[] |  | fitToArt: fit to these objects. |
+| `padding` | number |  | fitToArt: margin around the artwork (pt). |
 | `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
 
 ## `ai_manage_layers`
@@ -208,15 +233,20 @@ Variations from a spreadsheet (Illustrator's answer to data-driven graphics): in
 
 ## `ai_export_assets`
 
-Export one Illustrator artboard to SVG, PNG24, or JPEG (scale in % for PNG/JPEG, e.g. 400 for icons used in Photoshop). The open document keeps its own path (SVG goes through Export for Screens); missing folders are created.
+Export one Illustrator artboard, or only some objects (uuids), to SVG, PNG24, JPEG, WebP, TIFF, PSD (layers), PDF (with a PDF preset such as '[High Quality Print]' or '[PDF/X-4:2008]'), EPS, DXF or DWG. Scale in % for PNG/JPEG/WebP (e.g. 400 for icons used in Photoshop); resolution in ppi for TIFF/PSD. The open document keeps its own path; PDF/EPS need the document saved as .ai first (ai_manage_document save with a .ai filePath). Objects by uuids are exported on their own, cropped to their bounds (padding adds a margin).
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `filePath` | string | yes | Destination file path. |
-| `format` | `svg` · `png` · `jpg` |  |  Default: `"svg"`. |
+| `format` | `svg` · `png` · `jpg` · `webp` · `tiff` · `psd` · `pdf` · `eps` · `dxf` · `dwg` |  |  Default: `"svg"`. |
 | `transparency` | boolean |  |  Default: `true`. |
 | `artboardIndex` | integer |  | 0-based artboard (default: active artboard). |
-| `scale` | number |  | PNG/JPEG: export scale in % (default 100). |
+| `scale` | number |  | PNG/JPEG/WebP: export scale in % (default 100). |
+| `resolution` | integer |  | TIFF/PSD: ppi (default 300). |
+| `pdfPreset` | string |  | PDF: Adobe PDF preset name, e.g. '[High Quality Print]', '[PDF/X-4:2008]', '[Smallest File Size]'. |
+| `layers` | boolean |  | PSD: keep layers and editable text (default true). |
+| `uuids` | string[] |  | Export only these objects, cropped to their bounds. |
+| `padding` | number |  | With uuids: margin around the objects (pt). |
 | `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
 
 ## `ai_center_text_in_shape`
@@ -252,7 +282,7 @@ Export for Screens (File > Export > Export for Screens): every artboard, or a ra
 
 ## `ai_find_objects`
 
-Find existing objects in the active Illustrator document by name, type or layer. Returns uuid (stable id for other ai_ tools), name, type, layer and position/size in artboard coordinates (x/y from the artboard's top-left, y down, points).
+Find existing objects in an Illustrator document by name, type, layer or style (fill, stroke, font, text). Returns uuid (stable id for other ai_ tools), name, type, layer and position/size in artboard coordinates (x/y from the artboard's top-left, y down, points).
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
@@ -263,11 +293,17 @@ Find existing objects in the active Illustrator document by name, type or layer.
 | `topLevelOnly` | boolean |  | Skip objects nested inside groups. Default: `true`. |
 | `artboardIndex` | integer |  |  |
 | `limit` | integer |  |  Default: `200`. |
+| `fillColor` | string |  | By style: fill '#RRGGBB' (CMYK/spot compared by their RGB look). Searches nested objects too. |
+| `strokeColor` | string |  | By style: stroke '#RRGGBB'. |
+| `fontFamily` | string |  | By style: text using this font family (fontStyle narrows it). |
+| `fontStyle` | string |  |  |
+| `textContains` | string |  | Text frames whose text contains this. |
+| `maxStrokeWidth` | number |  | Paths with a stroke this thin or thinner (pt). |
 | `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
 
 ## `ai_modify_objects`
 
-Edit existing Illustrator objects (by uuid, name, layer or current selection): move to an artboard position, move by an offset, resize, scale, rotate, fill/stroke colour and width (paths, compound paths, text, groups), opacity, blend mode, hide/lock, rename, change stacking order, move to another layer, or delete. Returns the objects afterwards (readback).
+Edit existing Illustrator objects (by uuid, name, layer or current selection): move to an artboard position, move by an offset, resize, scale, rotate, fill/stroke colour and width (paths, compound paths, text, groups), opacity, blend mode, hide/lock, rename, change stacking order, move to another layer, overprint (print), duplicate (with offset, several copies) or delete. Returns the objects afterwards (readback; for duplicate, the copies).
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
@@ -292,6 +328,9 @@ Edit existing Illustrator objects (by uuid, name, layer or current selection): m
 | `zOrder` | `bringToFront` · `bringForward` · `sendBackward` · `sendToBack` |  |  |
 | `moveToLayer` | string |  |  |
 | `remove` | boolean |  | Delete the targeted objects. |
+| `duplicate` | object |  | Duplicate the targeted objects, each copy right above its original. Returns the copies (their uuids). |
+| `fillOverprint` | boolean |  | Print: fill set to overprint (e.g. black text over colour). Never white. |
+| `strokeOverprint` | boolean |  | Print: stroke set to overprint. |
 | `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
 
 ## `ai_apply_live_effect`
@@ -515,6 +554,8 @@ Recipe: logo delivery package from the OPEN Illustrator document (approved logo 
 | `minWidthPx` | integer |  |  Default: `120`. |
 | `usageSheet` | boolean |  |  Default: `true`. |
 | `pdf` | boolean |  |  Default: `true`. |
+| `pdfPreset` | string |  | Adobe PDF preset for pdf/, e.g. '[High Quality Print]' or '[PDF/X-4:2008]' (default: Acrobat 7 compatible, editable off). |
+| `webp` | boolean |  | Also write web/ WebP files of each version at the first pngSizes size (lighter for sites). Default: `false`. |
 | `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
 
 ## `ai_recipe_carousel_artboards`
@@ -559,4 +600,87 @@ Recipe: 'out of bounds' / pop-out portrait built with clipping masks in the OPEN
 | `top` | number |  | Top of the placed image, pt from the artboard's top (default: centred). |
 | `embed` | boolean |  | Default false: the image stays linked (a later edit of the PSD updates the layout). true embeds it, with a PSD's layers flattened. |
 | `groupName` | string |  |  |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ai_preflight`
+
+Production check of an Illustrator document before delivery, in one pass, read only. intent 'print' (default) or 'screen' sets the thresholds. Reports, each with a count and the affected objects (uuid): images below minPpi (effective resolution after scaling), missing links, embedded images, RGB colour or RGB images in a CMYK document, white set to overprint, registration colour on artwork, strokes thinner than minStroke, text smaller than minTextSize, text that does not fit its frame, empty text frames, stray points, hidden objects and objects outside every artboard; plus the document's colour mode, raster-effects resolution, spot colours and fonts used. Bleed cannot be read by script.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `intent` | `print` · `screen` |  |  Default: `"print"`. |
+| `minPpi` | integer |  | Default 300 print / 72 screen. |
+| `minTextSize` | number |  | pt. Default 6 print / 8 screen. |
+| `minStroke` | number |  | pt. Default 0.25 print / 0.5 screen. |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ai_replace_text`
+
+Find and replace text inside Illustrator text frames, keeping the formatting: each replacement takes the style of the first character it replaces (font, size, colour, tracking). Use it for language versions, price or date updates and typo fixes instead of retyping a frame (which loses mixed styles). Scope: uuids / itemNames, one artboard (artboardIndex: duplicate the artboard with ai_manage_artboards, then translate only the copy), or every text frame of the document. Locked or hidden frames are skipped and listed. Reports frames that overflow after the change.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `search` | string | yes |  |
+| `replace` | string | yes |  |
+| `caseSensitive` | boolean |  |  Default: `false`. |
+| `wholeWord` | boolean |  |  Default: `false`. |
+| `occurrences` | `all` · `first` |  |  Default: `"all"`. |
+| `uuids` | string[] |  |  |
+| `itemNames` | string[] |  |  |
+| `artboardIndex` | integer |  | Only the text frames on this artboard: a language version on a duplicated artboard. |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ai_replace_font`
+
+Replace one font with another everywhere in an Illustrator document (Find Font), leaving the other fonts of mixed frames untouched. findFontFamily (+ optional findFontStyle) matches what the text uses, installed or not; the new font by PostScript name (replaceFont) or family + style. Use it to apply a brand font or fix missing fonts.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `findFontFamily` | string | yes |  |
+| `findFontStyle` | string |  | Only this style (e.g. 'Bold'); empty = every style of the family. |
+| `replaceFont` | string |  | PostScript name, e.g. 'Montserrat-Bold'. |
+| `replaceFontFamily` | string |  |  |
+| `replaceFontStyle` | string |  |  |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ai_inspect_objects`
+
+Read everything about objects in Illustrator, read only: visible bounds (with stroke and effects) and geometric bounds (path only: use these to size new geometry), opacity, blend mode; paths: fill and stroke (rgb/cmyk/spot/gradient stops/pattern), stroke width, dashes, caps, joins, overprint, points, area, clipping; groups: children and clipping; text: kind, contents, overflow, justification and font runs (family, style, PostScript name, size, leading, tracking, colour); images: effective ppi, linked file or missing link. Use before matching or rebuilding a design.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `uuids` | string[] |  | Object uuids from ai_find_objects (most reliable). |
+| `itemNames` | string[] |  | Object names. |
+| `layerName` | string |  | Every top-level object in this layer. |
+| `useSelection` | boolean |  | Use the current selection when nothing else is given. Default: `true`. |
+| `artboardIndex` | integer |  | Artboard for coordinates (default: active artboard). |
+| `maxRuns` | integer |  | Text: maximum font runs per frame (default 30). |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ai_modify_matching`
+
+Change MANY objects in one call: every object that matches 'where' gets 'set'. where: typename, name, nameContains, layerName, artboardIndex, fillColor / strokeColor ('#RRGGBB'), fontFamily (+fontStyle), textContains, maxStrokeWidth (nested objects included). set: fillColor, strokeColor, strokeWidth, opacity (0-100), hidden, locked, and for text font (PostScript) or fontFamily + fontStyle, fontSize. Locked or hidden objects are skipped (unless set changes hidden/locked). dryRun counts the matches without changing anything. Examples: every '#E30613' fill to the new brand red; every text in Arial to the brand font; every hairline stroke to 0.5 pt.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `where` | object | yes |  |
+| `set` | object | yes |  |
+| `dryRun` | boolean |  |  Default: `false`. |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ai_cleanup_path`
+
+Clean up messy or hand-drawn paths (traced, scanned, drawn with the pencil). mode 'simplify' rebuilds the path with fewer anchors that stay within tolerance (pt) of the original, then smooths the handles; 'smooth' keeps the anchors and only evens out the curves. Points sharper than cornerAngle (degrees, default 100) stay corners. This EDITS the geometry: duplicate the original first when it must be kept. Groups and compound paths are entered.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `uuids` | string[] |  | Object uuids from ai_find_objects (most reliable). |
+| `itemNames` | string[] |  | Object names. |
+| `layerName` | string |  | Every top-level object in this layer. |
+| `useSelection` | boolean |  | Use the current selection when nothing else is given. Default: `true`. |
+| `artboardIndex` | integer |  | Artboard for coordinates (default: active artboard). |
+| `mode` | `simplify` · `smooth` |  |  Default: `"simplify"`. |
+| `tolerance` | number |  | simplify: maximum distance from the original (pt). Default: `1`. |
+| `smoothing` | number |  | Handle length: 0 = straight segments, 1 = smooth. Default: `1`. |
+| `cornerAngle` | number |  |  Default: `100`. |
 | `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |

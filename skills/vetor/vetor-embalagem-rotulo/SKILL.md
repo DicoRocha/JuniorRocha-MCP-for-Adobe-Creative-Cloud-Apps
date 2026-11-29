@@ -48,10 +48,15 @@ Mockup para aprovação: `design-mockup`. Logo: `vetor-pacote-de-marca`.
 ## 6. Revisão e saída
 
 1. Prévia: `ai_get_artboard_preview` com e sem a camada Faca; mockup 3D para aprovação (`design-mockup`).
-2. Converter fontes em curvas **numa cópia** (o original fica editável); imagens ≥ 300 ppi vinculadas.
-3. Leia em voz alta todos os textos legais contra o arquivo do cliente.
-4. PDF/X-4 de produção (`ai_export_assets` / salvar como PDF) com faca e acabamentos em camadas
-   separadas; arquivo editável `.ai` junto.
+2. `ai_preflight { intent: "print" }`: corrija tudo o que vier (imagem < 300 ppi, vínculo perdido, RGB em
+   documento CMYK, branco em sobreposição, traço < 0,25 pt, texto < 6 pt ou estourado, ponto solto). Traços
+   finos de uma vez: `ai_modify_matching { where: { maxStrokeWidth: 0.25 }, set: { strokeWidth: 0.25 } }`.
+   Faca e verniz em sobreposição: `ai_modify_objects` com `strokeOverprint`/`fillOverprint` na camada Faca.
+3. Converter fontes em curvas **numa cópia** (o original fica editável); imagens ≥ 300 ppi vinculadas.
+4. Leia em voz alta todos os textos legais contra o arquivo do cliente.
+5. Salve o `.ai` (`ai_manage_document` save) e gere o PDF de produção pela exportação:
+   `ai_export_assets { format: "pdf", pdfPreset: "[PDF/X-4:2008]" }` (ou o preset que a gráfica pedir),
+   com faca e acabamentos em camadas separadas; arquivo editável `.ai` junto.
 
 ## 7. Portão de saída
 

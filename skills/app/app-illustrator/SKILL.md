@@ -25,6 +25,14 @@ Referências: `references/bezier-and-menus.md` (círculos, arcos, comandos de me
 
 | Quero | Ferramenta |
 |---|---|
+| Revisar antes de entregar | `ai_preflight` (intent print/screen: imagem abaixo de 300 ppi, vínculo perdido, RGB em CMYK, branco em sobreposição, traço fino, texto pequeno ou estourado, ponto solto, objeto fora da prancheta, fontes e cores especiais). Sangria não é lida por script |
+| Ler tudo de um objeto | `ai_inspect_objects` (caixa visível × geométrica, preenchimento/traço com cor, degradê e padrão, trechos de fonte do texto, texto estourado, ppi da imagem) |
+| Trocar texto sem perder o estilo | `ai_replace_text` (versões em outro idioma, preço, data; cada troca herda o estilo do 1º caractere trocado) |
+| Trocar uma fonte no documento todo | `ai_replace_font` (só os trechos daquela fonte; os outros do mesmo texto ficam) |
+| Mudar muitos objetos de uma vez | `ai_modify_matching` (where: cor, fonte, texto, traço fino… → set; `dryRun` só conta). Buscar por estilo: `ai_find_objects` fillColor/fontFamily/textContains |
+| Pranchetas | `ai_manage_artboards`: list, presets, add por preset ("instagram post 3:4", "a4"…), duplicate com arte, resize com `scaleContent`, fitToArt, move várias, rename. Novo formato de uma arte: duplicate → resize preset + scaleContent → ajustar à mão o que pedir |
+| Limpar caminho tremido | `ai_cleanup_path` (simplify com `tolerance` ≈ tamanho do tremido; smooth só suaviza). Duplique antes se precisar do original |
+| Exportar | `ai_export_assets`: svg, png, jpg, webp, tiff, psd (camadas), pdf (`pdfPreset` "[High Quality Print]", "[PDF/X-4:2008]"), eps, dxf, dwg; `uuids` exporta só aqueles objetos recortados. PDF/EPS pedem o documento salvo como .ai antes |
 | Formas | `ai_create_shape` (rectangle, ellipse, polygon, star) |
 | Curvas | `ai_create_bezier_path` (handles `leftDirection`/`rightDirection`; ponta aberta com `closed: false`) |
 | Texto | `ai_create_text` (`createOutlines` para versão final) |
@@ -57,6 +65,11 @@ Ternário encadeado só com parênteses (`a ? x : (b ? y : z)`): sem eles o Exte
 | Ordem dentro do grupo | `item.zOrder(ZOrderMethod.SENDTOBACK)` (mover para dentro de um grupo inverte a ordem) |
 
 ## 4. Armadilhas
+
+- **Revisão por script (29/11/2026):** sangria e perfil de cor do documento não são legíveis; "texto estourado"
+  compara a última linha visível com o fim do texto (texto de área e em caminho). Na busca por `fillColor`, um texto
+  com cores misturadas responde pela cor do texto inteiro (a do 1º caractere).
+- `ai_cleanup_path` simplify não reduz nada quando o tremido é maior que `tolerance` (a resposta traz `hint`).
 
 - **Documento alvo (27/11/2026):** no script livre pegue o documento pelo nome (`app.documents.getByName("Post.ai")`), nunca por
   `app.activeDocument` — com mais de um aberto o script é recusado. Ou passe `documentName` ao script: ele roda

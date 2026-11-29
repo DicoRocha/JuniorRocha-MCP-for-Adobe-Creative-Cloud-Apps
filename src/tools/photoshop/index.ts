@@ -1100,7 +1100,7 @@ export function registerPhotoshopTools(realServer: McpServer, router: BridgeRout
           );
           out.exported = (ex.data as { files?: unknown }).files;
         }
-        const snap = await router.dispatch("photoshop", "ps.doc.snapshot", { maxDimension: 1600 }, { timeoutMs: 60000 });
+        const snap = await router.dispatch("photoshop", "ps.doc.snapshot", { maxDimension: 1600, documentName: data.document }, { timeoutMs: 60000 });
         const sd = (snap.data || {}) as Record<string, unknown>;
         return buildImageToolResponse(out, {
           filePath: typeof sd.outputPath === "string" ? sd.outputPath : undefined,

@@ -170,7 +170,9 @@ describe("ae_render_queue never stops on the Overwrite dialog", () => {
     expect(fs.existsSync(f)).toBe(false);
   });
 
-  it("a saved, clean project renders with aerender and leaves the app free", async () => {
+  // The fake aerender below is a shell script laid out as on macOS (beside the .app); Windows looks for
+  // aerender.exe inside the After Effects folder and cannot run it, so this one runs on macOS and Linux only.
+  it.skipIf(process.platform === "win32")("a saved, clean project renders with aerender and leaves the app free", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-aer-"));
     dirs.push(dir);
     const pkg = path.join(dir, "Adobe After Effects.app");

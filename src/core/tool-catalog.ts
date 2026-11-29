@@ -116,7 +116,7 @@ export function gateHandler(name: string, handler: CatalogToolHandler): CatalogT
     // The PSD is the master: an image with a PSD of the same name goes in as the PSD (core/prefer-psd.ts).
     const psd = rewritePsdInputs(name, input);
     const docName = psd.input && typeof psd.input === "object" ? (psd.input as { documentName?: unknown }).documentName : undefined;
-    const result = await runWithDocument(docName, () => handler(psd.input, extra));
+    const result = await runWithDocument(docName, () => handler(psd.input, extra), name);
     const notes: string[] = [];
     if (notice) notes.push(notice);
     if (psd.swaps.length) {

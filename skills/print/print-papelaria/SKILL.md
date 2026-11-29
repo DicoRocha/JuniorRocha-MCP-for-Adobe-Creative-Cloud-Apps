@@ -47,7 +47,9 @@ PNG/HTML com largura ≤ 600 px; texto real (não imagem) para nome e telefone; 
 
 ## 6. Revisão e saída
 
-1. `id_preflight` + `id_audit_document`: fontes, CMYK, texto a menos da margem segura.
+1. `id_preflight` + `id_audit_document`: fontes, CMYK, texto a menos da margem segura. Peça montada no
+   Illustrator (cartão, envelope sobre faca): `ai_preflight { intent: "print" }` e PDF pela exportação
+   (`ai_export_assets` format pdf, `pdfPreset` da gráfica, ex. "[PDF/X-4:2008]"; o .ai salvo antes).
 2. Leia em voz alta cada telefone, e-mail e endereço contra a fonte do cliente.
 3. PDF/X-4 com sangria e marcas de corte (se a gráfica pedir) via `id_export`; `id_package` com fontes e links.
 

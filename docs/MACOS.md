@@ -23,7 +23,7 @@ Treat macOS as supported but young: if something fails, the logs in `logs/` and 
 
    It runs `npm install`, the build, the tests, `install-bridges`, `package-plugins`, `doctor` and
    `package-mcpb`, and writes one log per step to `logs/`.
-4. Double-click each `.ccx` in `release/`. Creative Cloud installs them into Photoshop, Premiere Pro and InDesign.
+4. Double-click each `.ccx` in `release/<version>/`. Creative Cloud installs them into Photoshop, Premiere Pro and InDesign.
 5. Install `release/jr-adb-mcp-bridge-<version>.mcpb` in Claude Desktop (Settings, Extensions), or run
    `./ADD-TO-CLAUDE-DESKTOP.command` instead. Use one of the two, not both. Quit Claude Desktop and open it again.
 6. Open your apps and ask: *"Check the status of my creative apps."*

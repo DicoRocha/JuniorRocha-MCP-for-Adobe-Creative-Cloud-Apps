@@ -115,8 +115,10 @@ function signCepAsZxp(cepDir: string, outFile: string): boolean {
 }
 
 function main() {
-  // Same folder the installers are handed out from (it used to write to /releases with a fixed v1.1.0 name).
-  const releasesDir = path.join(repoRoot, "release");
+  // One folder per server version, the same the installers are handed out from: release/<version>/.
+  // Other versions' folders are never touched.
+  const serverVersion = String(JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8")).version);
+  const releasesDir = path.join(repoRoot, "release", serverVersion);
   fs.mkdirSync(releasesDir, { recursive: true });
 
   // 1. Package Photoshop UXP Plugin (.ccx)
@@ -174,7 +176,7 @@ function main() {
     if (stale) fs.rmSync(path.join(releasesDir, f), { force: true, recursive: true });
   }
 
-  console.log("=== Packaged Installable Plugins in /release ===");
+  console.log(`=== Packaged Installable Plugins in /release/${serverVersion} ===`);
   for (const f of fs.readdirSync(releasesDir)) {
     const full = path.join(releasesDir, f);
     const stat = fs.statSync(full);

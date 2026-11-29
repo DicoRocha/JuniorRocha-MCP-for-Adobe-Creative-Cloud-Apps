@@ -1,6 +1,6 @@
 # Known issues and open items
 
-Last reviewed on 27 November 2026, version 1.15.0. Items are grouped by where they show up.
+Last reviewed on 29 November 2026, version 1.16.0. Items are grouped by where they show up.
 
 ## Not available through the server
 
@@ -16,6 +16,15 @@ Last reviewed on 27 November 2026, version 1.15.0. Items are grouped by where th
 | Premiere Pro | Work area | Premiere Pro 27 ignores the setter; the tool reports `NOT_APPLIED` |
 | Premiere Pro | Creating and styling native caption tracks, writing text into a `.mogrt` through UXP | Not exposed; captions are added as editable graphics instead |
 | All | Features that spend generative credits (Generative Fill, Generative Expand, Text to Vector and similar) | Left out on purpose. The one exception is the Remove tool in `ps_recipe_background_blur_clean` (`method: "remove"`), which runs only with `allowGenerativeCredits: true` after the person agreed |
+
+## Illustrator production tools (1.16.0)
+
+| Tool | Limit |
+|---|---|
+| `ai_preflight` | Bleed and the document colour profile cannot be read by script. Text overflow is detected for area text and text on a path. Missing fonts are not detected (Illustrator substitutes them silently); the fonts used are listed |
+| `ai_find_objects` / `ai_modify_matching` by `fillColor` | A text frame with mixed colours answers with the colour of its whole range (its first character) |
+| `ai_cleanup_path` | Our own simplification (Illustrator's Simplify has no script access): anchors within `tolerance`, then smoothed handles. It cannot reduce a wobble larger than the tolerance |
+| `ai_export_assets` PDF / EPS | Illustrator writes them with Save As, so the document is saved as .ai first and reopened afterwards (its undo history starts over). An unsaved document is refused |
 
 ## Target document (1.15.0)
 

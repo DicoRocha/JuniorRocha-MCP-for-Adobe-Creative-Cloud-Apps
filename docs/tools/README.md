@@ -1,6 +1,6 @@
 # Tool reference
 
-All 248 tools, generated from the server's own tool list by `npm run docs`.
+All 254 tools, generated from the server's own tool list by `npm run docs`.
 
 In the default **code** mode the client sees six tools and reaches the rest through `jradb_code` and `jradb_api`.
 Start the server with `--tools full` to expose every tool directly.
@@ -9,7 +9,7 @@ Start the server with `--tools full` to expose every tool directly.
 |---|---:|---|
 | [Shared tools](shared.md) | 14 | Status, code mode, skills, checkpoints, templates and campaigns. They work across apps. |
 | [Photoshop](photoshop.md) | 54 | Documents, layers, masks, smart objects, adjustments, artboards, recipes and audits. |
-| [Illustrator](illustrator.md) | 32 | Shapes, paths, pathfinder, gradients, live effects, swatches, artboards and export. |
+| [Illustrator](illustrator.md) | 38 | Shapes, paths, pathfinder, gradients, live effects, swatches, artboards and export. |
 | [InDesign](indesign.md) | 33 | Documents, text frames, styles, tables, links, data merge, preflight and export. |
 | [Lightroom Classic](lightroom-classic.md) | 25 | Finding photos, develop settings, presets, snapshots, collections and export. |
 | [After Effects](after-effects.md) | 45 | Compositions, layers, keyframes, easing, effects, text animators, transitions and audits. |

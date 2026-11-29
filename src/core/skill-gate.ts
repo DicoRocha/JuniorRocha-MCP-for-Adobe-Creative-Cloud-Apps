@@ -103,7 +103,7 @@ export function resetSkillGate(): void {
 
 /** Tools that only read, look, plan or manage the session: never gated. Everything else creates or changes work. */
 const READ_ONLY =
-  /^(jradb_(get_status|get_skill|find_skills|usage|api|code|batch|launch_app|checkpoint|inspect_dom|contact_sheet)|media_(job_status|analyze_audio)|pr_expect_project)$|_(get|list)_|^(ps|ae|pr|ai|id|lr)_list_|_find_|_audit_|_audit$|_info$|_preview$|_snapshot$|_contact_sheet$|_layer_tree$|_property_tree$|_stats$|_measure_landings$|_sequence_state$|_get_layers$|_list_documents$|_list_fonts$|_list_compositions$|_list_effects$|_list_presets$|_list_clip_effects$|_list_actions$|_list_develop_presets$/;
+  /^(jradb_(get_status|get_skill|find_skills|usage|api|code|batch|launch_app|checkpoint|inspect_dom|contact_sheet)|media_(job_status|analyze_audio)|pr_expect_project)$|_(get|list)_|^(ps|ae|pr|ai|id|lr)_list_|_find_|_inspect_objects$|^ai_preflight$|_audit_|_audit$|_info$|_preview$|_snapshot$|_contact_sheet$|_layer_tree$|_property_tree$|_stats$|_measure_landings$|_sequence_state$|_get_layers$|_list_documents$|_list_fonts$|_list_compositions$|_list_effects$|_list_presets$|_list_clip_effects$|_list_actions$|_list_develop_presets$/;
 
 export function isGatedTool(name: string): boolean {
   return !READ_ONLY.test(name);

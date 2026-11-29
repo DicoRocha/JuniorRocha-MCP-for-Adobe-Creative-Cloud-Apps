@@ -676,6 +676,8 @@ function __mcpFindDocument(name) {
 /** Does this command need a target document? (create/open/list do not; a batch whose every step names one does not.) */
 function __mcpNeedsDocument(action, params) {
   if (__MCP_DOC_FREE[action] === true) return false;
+  // recipes that open their source file themselves (filePath) work on that file, not on an open document
+  if (params && params.filePath && /^ps\.recipe\.(removeBackground|popOut|productShot)$/.test(action)) return false;
   var op = params && params.operation;
   if ((action === "ai.doc.manage" || action === "id.doc.manage") && (!op || op === "create" || op === "open")) return false;
   if (/\.batch$/.test(action) && params && params.operations instanceof Array && params.operations.length) {

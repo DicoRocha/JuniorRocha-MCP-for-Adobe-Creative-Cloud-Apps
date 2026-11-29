@@ -13,6 +13,7 @@ import { registerPremiereTools } from "./tools/premiere/index.js";
 import { registerReelTool } from "./tools/premiere/reel.js";
 import { registerIllustratorTools } from "./tools/illustrator/index.js";
 import { registerIllustratorRecipe } from "./tools/illustrator/recipe.js";
+import { registerIllustratorProduction } from "./tools/illustrator/production.js";
 import { registerBatchTool } from "./tools/batch/index.js";
 import { registerInDesignTools } from "./tools/indesign/index.js";
 import { registerInDesignRecipes } from "./tools/indesign/recipes.js";
@@ -206,6 +207,7 @@ export function createAdobeMcpServer(options: CreateAdobeMcpServerOptions = {}):
   if (enabledApps.includes("illustrator")) {
     registerIllustratorTools(tools, router);
     registerIllustratorRecipe(tools, router);
+    registerIllustratorProduction(tools, router);
   }
   if (enabledApps.includes("indesign")) {
     registerInDesignTools(tools, router);

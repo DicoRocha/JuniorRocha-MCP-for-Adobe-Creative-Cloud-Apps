@@ -1,14 +1,14 @@
 /**
  * The two downloads, each with every installer:
  *
- *   release/JuniorRocha-MCP-<version>-claude.zip
+ *   release/<version>/JuniorRocha-MCP-<version>-claude.zip
  *     JuniorRocha-MCP-<version>/
  *       INSTALL.txt
  *       1-server/        the .mcpb (Claude Desktop extension)
  *       2-plugins/       the Photoshop, Premiere Pro and InDesign .ccx files
  *       3-bridges-kit/   the bridges kit, already unzipped (INSTALL-BRIDGES.bat / .command)
  *
- *   release/JuniorRocha-MCP-<version>-chatgpt.zip
+ *   release/<version>/JuniorRocha-MCP-<version>-chatgpt.zip
  *     JuniorRocha-MCP-<version>-ChatGPT/
  *       INSTALL.txt
  *       1-server/        server/ (the .mcpb contents, unpacked) + INSTALL-CHATGPT.bat / .command / install-chatgpt.mjs
@@ -92,6 +92,6 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPat
 if (isMain) {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const version = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8")).version as string;
-  const out = buildDownloads({ repoRoot, releaseDir: path.join(repoRoot, "release"), version });
+  const out = buildDownloads({ repoRoot, releaseDir: path.join(repoRoot, "release", version), version });
   for (const f of [out.claude, out.chatgpt]) console.log(`=== Download === ${path.basename(f)} (${fs.statSync(f).size} bytes) -> ${f}`);
 }

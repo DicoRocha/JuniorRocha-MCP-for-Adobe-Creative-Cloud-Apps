@@ -131,3 +131,30 @@ describe("documento alvo: servidor", () => {
     expect(withTargetDocument("photoshop", { a: 1 })).toEqual({ a: 1 });
   });
 });
+
+describe("documento alvo: receitas com mais de um app ou que criam documentos (29/11/2026)", () => {
+  it("a tool's documentName reaches only its own app (the Illustrator pop-out also cuts the photo in Photoshop)", () => {
+    runWithDocument(
+      "Post.ai",
+      () => {
+        expect(withTargetDocument("illustrator", {})).toEqual({ documentName: "Post.ai" });
+        expect(withTargetDocument("photoshop", {})).toEqual({});
+      },
+      "ai_recipe_pop_out"
+    );
+  });
+
+  it("recipes that open their own source file need no open document", () => {
+    const { sandbox } = sandboxWith(["A.psd", "B.psd"], 0);
+    expect(() => vm.runInContext(`__mcpEnterDocument("ps.recipe.removeBackground", { filePath: "D:/foto.jpg" })`, sandbox)).not.toThrow();
+    expect(() => vm.runInContext(`__mcpEnterDocument("ps.recipe.removeBackground", {})`, sandbox)).toThrow(/documentName/);
+  });
+
+  it("multi-step recipes name the document they created or saved", () => {
+    expect(read("src/tools/photoshop/index.ts")).toMatch(/"ps\.doc\.snapshot", \{ maxDimension: 1600, documentName: data\.document \}/);
+    expect(read("src/tools/shared/templates.ts")).toMatch(/app\.documents\.itemByName\(/);
+    const logo = read("src/tools/illustrator/recipe.ts");
+    expect(logo).toMatch(/const workDoc = path\.basename\(built\.aiPath\);/);
+    expect(logo).toMatch(/documentName: workDoc/);
+  });
+});

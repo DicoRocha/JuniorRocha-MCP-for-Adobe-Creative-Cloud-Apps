@@ -28,6 +28,7 @@ deformado, erro de digitação.
 | App | Ferramenta | O que mede |
 |---|---|---|
 | Photoshop | `ps_audit_document` (`format` opcional) | zona segura do formato, contraste real texto × fundo (WCAG), texto pequeno no celular, RGB/sRGB/8 bits, camadas sem nome |
+| Illustrator | `ai_preflight` (`intent` print ou screen) | imagem abaixo do ppi, vínculo perdido, RGB em CMYK, branco em sobreposição, traço fino, texto pequeno ou estourado, ponto solto, objeto fora da prancheta, fontes e cores especiais (sangria: conferir à mão em Arquivo > Configurar documento) |
 | InDesign | `id_audit_document` | texto excedente, sem estilo, corpo mínimo, texto perto do corte, sangria, ppi efetivo, vínculos, RGB em impresso, fontes |
 | Premiere | `pr_audit_timeline` (`renderPath` para loudness) | buracos, mídia offline, clipes desativados, trilha muda, tamanho do quadro, loudness e pico |
 | After Effects | `ae_audit_motion` | expressão com erro, mídia ausente, movimento linear, tempo de leitura do texto, faixas de degradê em 8 bpc |

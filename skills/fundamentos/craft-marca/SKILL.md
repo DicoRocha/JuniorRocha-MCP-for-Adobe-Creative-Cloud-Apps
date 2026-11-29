@@ -41,6 +41,9 @@ selo em `ai_manage_artboards` com duas pranchetas, exportadas separadas por `ai_
 | After Effects | Importar o PNG/AI; em AI, ligar **continuously rasterize** (collapseTransformation) para escalar sem serrilhar |
 | Illustrator | `ai_create_text` com `createOutlines: true` só na versão final do selo |
 
+**Conferir a marca num arquivo do Illustrator:** `ai_find_objects { fontFamily }` / `{ fillColor }` acha o que
+está fora do kit; `ai_replace_font` e `ai_modify_matching` corrigem de uma vez, mantendo o resto do estilo.
+
 ## 5. Consistência de série (checklist visual)
 
 Coloque as peças lado a lado (folha de contato, `qa-revisao-visual`) e confira:

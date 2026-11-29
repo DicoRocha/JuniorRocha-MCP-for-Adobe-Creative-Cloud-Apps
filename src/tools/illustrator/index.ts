@@ -78,16 +78,42 @@ export function registerIllustratorTools(server: McpServer, router: BridgeRouter
 
   server.tool(
     "ai_manage_artboards",
-    "Add, activate, or remove artboards in the active Illustrator document.",
+    "Artboards of an Illustrator document: list, add (rect, width/height or a named preset, placed right of the last one), " +
+      "setActive, rename, duplicate (with its artwork, next to it), move (several at once, artwork follows), resize (width/height, " +
+      "preset or scale; scaleContent scales the artwork with it), fitToArt (artwork of the artboard, all, selection or uuids), " +
+      "remove, presets (named sizes: Instagram post 3:4 1080x1440, story, A4, A5, Letter, business card...). " +
+      "For a new format of an existing design: duplicate, then resize with scaleContent. x/y = top-left on the canvas, y down, pt.",
     {
-      operation: z.enum(["add", "setActive", "remove"]).default("add"),
-      name: z.string().optional(),
-      index: z.number().int().min(0).optional().describe("0-based artboard index."),
+      operation: z.enum(["list", "add", "setActive", "rename", "duplicate", "move", "resize", "fitToArt", "remove", "presets"]).default("add"),
+      name: z.string().optional().describe("add: name of the new artboard."),
+      index: z.number().int().min(0).optional().describe("0-based artboard index (default: active)."),
+      artboardName: z.string().optional().describe("Artboard by name instead of index."),
+      newName: z.string().optional().describe("rename / duplicate: the new name."),
       rect: z
         .array(z.number())
         .length(4)
         .optional()
-        .describe("Illustrator artboard rectangle [left, top, right, bottom] where top > bottom (e.g. [0, 1080, 1920, 0]).")
+        .describe("add: Illustrator artboard rectangle [left, top, right, bottom] where top > bottom (e.g. [0, 1080, 1920, 0])."),
+      preset: z.string().optional().describe("add / resize: named size (operation presets lists them), e.g. 'instagram post 3:4', 'a4'."),
+      orientation: z.enum(["portrait", "landscape"]).optional(),
+      width: z.number().positive().optional().describe("add / resize: width in pt."),
+      height: z.number().positive().optional().describe("add / resize: height in pt."),
+      scale: z.number().positive().optional().describe("resize: factor (2 = double)."),
+      anchor: z.enum(["topLeft", "center"]).optional().describe("resize: corner that stays put (default topLeft)."),
+      scaleContent: z.boolean().optional().describe("resize: scale the artwork with the artboard."),
+      keepAspect: z.boolean().optional().describe("resize with scaleContent: objects keep their proportions (default true)."),
+      x: z.number().optional().describe("add / duplicate / move: new left on the canvas (pt)."),
+      y: z.number().optional().describe("add / duplicate / move: new top on the canvas, y down (pt)."),
+      gap: z.number().optional().describe("add / duplicate: space from the artboard on the left (default 40 pt)."),
+      withContent: z.boolean().optional().describe("duplicate: copy the artwork too (default true)."),
+      moves: z
+        .array(z.object({ index: z.number().int().min(0), x: z.number().optional(), y: z.number().optional() }))
+        .optional()
+        .describe("move: several artboards in one call (their artwork follows unless moveContent false)."),
+      moveContent: z.boolean().optional(),
+      scope: z.enum(["artboard", "all", "selection"]).optional().describe("fitToArt: which artwork (default the artboard's own)."),
+      uuids: z.array(z.string()).optional().describe("fitToArt: fit to these objects."),
+      padding: z.number().optional().describe("fitToArt: margin around the artwork (pt).")
     },
     async (params) => {
       try {
@@ -307,14 +333,21 @@ export function registerIllustratorTools(server: McpServer, router: BridgeRouter
 
   server.tool(
     "ai_export_assets",
-    "Export one Illustrator artboard to SVG, PNG24, or JPEG (scale in % for PNG/JPEG, e.g. 400 for icons used in " +
-      "Photoshop). The open document keeps its own path (SVG goes through Export for Screens); missing folders are created.",
+    "Export one Illustrator artboard, or only some objects (uuids), to SVG, PNG24, JPEG, WebP, TIFF, PSD (layers), PDF (with a " +
+      "PDF preset such as '[High Quality Print]' or '[PDF/X-4:2008]'), EPS, DXF or DWG. Scale in % for PNG/JPEG/WebP (e.g. 400 for " +
+      "icons used in Photoshop); resolution in ppi for TIFF/PSD. The open document keeps its own path; PDF/EPS need the document " +
+      "saved as .ai first (ai_manage_document save with a .ai filePath). Objects by uuids are exported on their own, cropped to their bounds (padding adds a margin).",
     {
       filePath: z.string().describe("Destination file path."),
-      format: z.enum(["svg", "png", "jpg"]).default("svg"),
+      format: z.enum(["svg", "png", "jpg", "webp", "tiff", "psd", "pdf", "eps", "dxf", "dwg"]).default("svg"),
       transparency: z.boolean().optional().default(true),
       artboardIndex: z.number().int().min(0).optional().describe("0-based artboard (default: active artboard)."),
-      scale: z.number().min(10).max(1000).optional().describe("PNG/JPEG: export scale in % (default 100).")
+      scale: z.number().min(10).max(1000).optional().describe("PNG/JPEG/WebP: export scale in % (default 100)."),
+      resolution: z.number().int().min(36).max(2400).optional().describe("TIFF/PSD: ppi (default 300)."),
+      pdfPreset: z.string().optional().describe("PDF: Adobe PDF preset name, e.g. '[High Quality Print]', '[PDF/X-4:2008]', '[Smallest File Size]'."),
+      layers: z.boolean().optional().describe("PSD: keep layers and editable text (default true)."),
+      uuids: z.array(z.string()).optional().describe("Export only these objects, cropped to their bounds."),
+      padding: z.number().min(0).optional().describe("With uuids: margin around the objects (pt).")
     },
     async (params) => {
       try {
@@ -376,7 +409,7 @@ export function registerIllustratorTools(server: McpServer, router: BridgeRouter
 
   server.tool(
     "ai_find_objects",
-    "Find existing objects in the active Illustrator document by name, type or layer. Returns uuid (stable id for other ai_ tools), " +
+    "Find existing objects in an Illustrator document by name, type, layer or style (fill, stroke, font, text). Returns uuid (stable id for other ai_ tools), " +
       "name, type, layer and position/size in artboard coordinates (x/y from the artboard's top-left, y down, points).",
     {
       name: z.string().optional().describe("Exact object name."),
@@ -387,7 +420,13 @@ export function registerIllustratorTools(server: McpServer, router: BridgeRouter
       layerName: z.string().optional(),
       topLevelOnly: z.boolean().optional().default(true).describe("Skip objects nested inside groups."),
       artboardIndex: z.number().int().min(0).optional(),
-      limit: z.number().int().positive().max(2000).optional().default(200)
+      limit: z.number().int().positive().max(2000).optional().default(200),
+      fillColor: z.string().optional().describe("By style: fill '#RRGGBB' (CMYK/spot compared by their RGB look). Searches nested objects too."),
+      strokeColor: z.string().optional().describe("By style: stroke '#RRGGBB'."),
+      fontFamily: z.string().optional().describe("By style: text using this font family (fontStyle narrows it)."),
+      fontStyle: z.string().optional(),
+      textContains: z.string().optional().describe("Text frames whose text contains this."),
+      maxStrokeWidth: z.number().optional().describe("Paths with a stroke this thin or thinner (pt).")
     },
     async (params) => {
       try {
@@ -403,7 +442,8 @@ export function registerIllustratorTools(server: McpServer, router: BridgeRouter
     "ai_modify_objects",
     "Edit existing Illustrator objects (by uuid, name, layer or current selection): move to an artboard position, move by an offset, " +
       "resize, scale, rotate, fill/stroke colour and width (paths, compound paths, text, groups), opacity, blend mode, hide/lock, " +
-      "rename, change stacking order, move to another layer, or delete. Returns the objects afterwards (readback).",
+      "rename, change stacking order, move to another layer, overprint (print), duplicate (with offset, several copies) or delete. " +
+      "Returns the objects afterwards (readback; for duplicate, the copies).",
     {
       ...ItemTarget,
       position: z.object({ x: z.number(), y: z.number() }).optional().describe("Top-left corner from the artboard's top-left (y down), points."),
@@ -421,7 +461,18 @@ export function registerIllustratorTools(server: McpServer, router: BridgeRouter
       name: z.string().optional().describe("New name (only when one object is targeted)."),
       zOrder: z.enum(["bringToFront", "bringForward", "sendBackward", "sendToBack"]).optional(),
       moveToLayer: z.string().optional(),
-      remove: z.boolean().optional().describe("Delete the targeted objects.")
+      remove: z.boolean().optional().describe("Delete the targeted objects."),
+      duplicate: z
+        .object({
+          count: z.number().int().min(1).max(200).optional().describe("Copies (default 1)."),
+          offsetX: z.number().optional().describe("Each copy this far right of the previous one (pt)."),
+          offsetY: z.number().optional().describe("Each copy this far below the previous one (pt)."),
+          name: z.string().optional().describe("Name of the copies (numbered when more than one).")
+        })
+        .optional()
+        .describe("Duplicate the targeted objects, each copy right above its original. Returns the copies (their uuids)."),
+      fillOverprint: z.boolean().optional().describe("Print: fill set to overprint (e.g. black text over colour). Never white."),
+      strokeOverprint: z.boolean().optional().describe("Print: stroke set to overprint.")
     },
     async (params) => {
       try {

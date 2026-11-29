@@ -16,8 +16,9 @@ Leia antes: `roteiro-carrossel` (o texto de cada slide), `craft-composicao`, `cr
 - **Pergunte onde fazer** quando a pessoa não disser: carrossel pode ser feito no Photoshop ou no
   Illustrator. Uma pergunta, antes de começar.
 - **Um arquivo só.** No Photoshop o carrossel é **um PSD com uma prancheta por slide** (`01`…`N`), nunca
-  um PSD por slide. No Illustrator, um `.ai` com N pranchetas. Exportar todas de uma vez
-  (`ps_artboards` export / `ai_export_assets` por prancheta).
+  um PSD por slide. No Illustrator, um `.ai` com N pranchetas (`ai_manage_artboards` add com
+  `preset: "instagram post 3:4"`; o card seguinte nasce de `duplicate` do anterior, com a arte). Exportar
+  todas de uma vez (`ps_artboards` export / `ai_export_artboards`).
 - **Fotos de pessoa em fundo infinito:** depois de olhar as fotos, pergunte se quer o fundo preservado
   ou a pessoa recortada (sem fundo). Recorte: `foto-recorte-e-composicao`.
 - **Bloco de texto:** etiqueta, título e texto de apoio com **o mesmo espaço entre si**; título sem

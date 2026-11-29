@@ -29,12 +29,16 @@ original não muda), cria as pranchetas negativa (branco puro), mono-preto (pret
 folha de uso (versões sobre claro/escuro, área de proteção, tamanho mínimo, cores HEX/CMYK) e exporta
 `svg/`, `png/` (512, 1024, 2048 px transparentes), `web/` (favicon 32/180/512, avatar 1080) e `pdf/`.
 Devolve uma folha com cada versão sobre fundo claro e escuro. Imagens ou objetos especiais dentro do
-logo são avisados (não dá para recolorir: vetorize/expanda e rode de novo). Depois siga o portão abaixo.
+logo são avisados (não dá para recolorir: vetorize/expanda e rode de novo). `pdfPreset` escolhe o preset do
+PDF (ex. "[High Quality Print]" para gráfica, "[PDF/X-4:2008]"); `webp: true` acrescenta em `web/` um WebP de
+cada versão (mais leve para site). Com outros documentos abertos, passe `documentName` (o logo). Depois siga o
+portão abaixo.
 
 ## 2. Exportar (uma prancheta por versão)
 
 1. Confira as pranchetas: `ai_get_document_info` (nomes e índices).
-2. SVG por prancheta: `ai_export_assets({ format: "svg", artboardIndex, filePath })`.
+2. SVG por prancheta: `ai_export_assets({ format: "svg", artboardIndex, filePath })`. Também saem WebP, TIFF,
+   PSD, PDF com preset, EPS, DXF/DWG (corte e plotter) e só alguns objetos (`uuids`).
 3. PNG transparente: `ai_export_assets({ format: "png", artboardIndex, scale, transparency: true })`
    — escala a partir do tamanho da prancheta (prancheta 256 pt → scale 200 = 512 px; 400 = 1024 px).
 4. Avatar/favicon: prancheta própria com fundo sólido e margem (símbolo ocupa ~70 %).

@@ -2,7 +2,7 @@
  * Packages the unified MCP as a Claude Desktop extension (.mcpb): manifest + dist + production node_modules +
  * skills + templates + ExtendScript handlers (COM fallback) + app panels (bridges). Phase 4, item 6.
  *
- *   npm run build && npx tsx scripts/package-mcpb.ts [--no-install]   → release/jr-adb-mcp-bridge-<version>.mcpb
+ *   npm run build && npx tsx scripts/package-mcpb.ts [--no-install]   → release/<version>/jr-adb-mcp-bridge-<version>.mcpb
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -52,11 +52,12 @@ async function main() {
     ...collectFiles(path.join(root, "templates", "legendas"), "templates/legendas", /\.aep$/),
     ...collectFiles(path.join(stage, "node_modules"), "node_modules", /(^|\/)(\.bin|test|tests|docs)(\/|$)|\.(md|map|d\.ts)$/)
   ];
-  const out = path.join(root, "release", `${pkg.name}-${pkg.version}.mcpb`);
-  fs.mkdirSync(path.join(root, "release"), { recursive: true });
-  // Only the current package stays in release/: older versions and the ones under the old name are removed.
-  for (const f of fs.readdirSync(path.join(root, "release"))) {
-    if (/\.mcpb$/i.test(f) && f !== path.basename(out)) fs.rmSync(path.join(root, "release", f), { force: true });
+  // Each version has its own folder (release/<version>/): other versions are never touched.
+  const relDir = path.join(root, "release", pkg.version);
+  const out = path.join(relDir, `${pkg.name}-${pkg.version}.mcpb`);
+  fs.mkdirSync(relDir, { recursive: true });
+  for (const f of fs.readdirSync(relDir)) {
+    if (/\.mcpb$/i.test(f) && f !== path.basename(out)) fs.rmSync(path.join(relDir, f), { force: true });
   }
   writeZip(out, entries);
   const mb = (fs.statSync(out).size / 1048576).toFixed(1);

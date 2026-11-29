@@ -127,19 +127,24 @@ export function registerTemplatesTool(server: McpServer, router: BridgeRouter, e
             try {
               const palette = printPalette(kit, { theme: j.theme, space: "cmyk" });
               const [W, H] = paperSize(j.size, undefined);
-              await router.dispatch(
+              const built = await router.dispatch(
                 "indesign",
                 j.action,
                 { units: "mm", width: W, height: H, palette, fonts: kit.fonts, intent: "print", ...j.extra },
                 { timeoutMs: 300000 }
               );
+              const docName = String((built.data as { document?: string })?.document ?? "");
               const file = path.join(out, "indesign", `${j.name}.indt`);
               fs.mkdirSync(path.dirname(file), { recursive: true });
               const js = JSON.stringify(file.replace(/\\/g, "/"));
               await router.dispatch(
                 "indesign",
                 "id.raw.executeExtendScript",
-                { code: `var d = app.activeDocument; d.save(new File(${js}), true); d.close(SaveOptions.NO); "ok"` },
+                // the recipe's own new document, by name: the person may have other documents open
+                {
+                  code: `var d = ${docName ? `app.documents.itemByName(${JSON.stringify(docName)})` : "app.documents[0]"}; d.save(new File(${js}), true); d.close(SaveOptions.NO); "ok"`,
+                  ...(docName ? { documentName: docName } : {})
+                },
                 { timeoutMs: 120000 }
               );
               made.push({ file });

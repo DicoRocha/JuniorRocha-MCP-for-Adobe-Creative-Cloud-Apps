@@ -37,6 +37,9 @@ horizontal 20×16 — ícones de pesos visuais iguais usam a forma-base que lhes
 - Detalhe mínimo ≥ 2 px (abaixo disso some em 16 px).
 - Metáfora clara para o público (não o ícone da moda): teste com 3 pessoas "o que é isto?".
 - Variações de cor só por preenchimento da paleta (`ai_swatches`), nunca traço de outra espessura.
+- Peso de traço igual em todos: `ai_find_objects { maxStrokeWidth }` / `ai_inspect_objects` mostram quem está
+  diferente; `ai_modify_matching { where: { typename: "PathItem" }, set: { strokeWidth } }` iguala de uma vez.
+- Ícone desenhado à mão ou vetorizado: `ai_cleanup_path` (simplify) tira os pontos a mais sem mudar a forma.
 
 ## 4. Exportação
 

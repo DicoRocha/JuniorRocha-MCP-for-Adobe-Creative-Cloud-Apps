@@ -58,7 +58,9 @@ export function registerIllustratorRecipe(server: McpServer, router: BridgeRoute
       minWidthMm: z.number().positive().optional().default(25),
       minWidthPx: z.number().int().positive().optional().default(120),
       usageSheet: z.boolean().optional().default(true),
-      pdf: z.boolean().optional().default(true)
+      pdf: z.boolean().optional().default(true),
+      pdfPreset: z.string().optional().describe("Adobe PDF preset for pdf/, e.g. '[High Quality Print]' or '[PDF/X-4:2008]' (default: Acrobat 7 compatible, editable off)."),
+      webp: z.boolean().optional().default(false).describe("Also write web/ WebP files of each version at the first pngSizes size (lighter for sites).")
     },
     async (params) => {
       const steps: string[] = [];
@@ -110,11 +112,13 @@ export function registerIllustratorRecipe(server: McpServer, router: BridgeRoute
 
         const files: string[] = [];
         const notes: string[] = [...(built.warnings ?? [])];
-        const exp = async (ab: Ab, format: "svg" | "png", filePath: string, scale?: number) => {
+        // the working copy is the document from here on: name it (the person may have other documents open)
+        const workDoc = path.basename(built.aiPath);
+        const exp = async (ab: Ab, format: "svg" | "png" | "webp", filePath: string, scale?: number) => {
           await router.dispatch(
             "illustrator",
             "ai.export.file",
-            { format, artboardIndex: ab.index, filePath, scale, transparency: true },
+            { format, artboardIndex: ab.index, filePath, scale, transparency: true, documentName: workDoc },
             { timeoutMs: 180000 }
           );
           files.push(filePath);
@@ -128,6 +132,10 @@ export function registerIllustratorRecipe(server: McpServer, router: BridgeRoute
             await exp(ab, "png", f, s.scale);
             if (s.capped) notes.push(`${ab.version}: ${px} px pedido, saiu ${s.px} px (o Illustrator limita a escala a 776 %; aumente a prancheta)`);
             if (px === params.pngSizes[0]) previews.push({ label: ab.version, file: f, dark: ab.version === "negativa" });
+          }
+          if (params.webp) {
+            const s = pngScale(params.pngSizes[0], ab.width);
+            await exp(ab, "webp", path.join(params.outDir, dirs.web, `${base}_${ab.version}_${s.px}.webp`), s.scale);
           }
         }
         const square = (v: string) => built.artboards.find((a) => a.version === v);
@@ -157,7 +165,7 @@ export function registerIllustratorRecipe(server: McpServer, router: BridgeRoute
 
         if (params.pdf) {
           const pdfPath = path.join(params.outDir, dirs.pdf, `${base}_vetor.pdf`);
-          await router.dispatch("illustrator", "ai.recipe.logoPackage", { op: "pdf", aiPath: built.aiPath, pdfPath }, { timeoutMs: 300000 });
+          await router.dispatch("illustrator", "ai.recipe.logoPackage", { op: "pdf", aiPath: built.aiPath, pdfPath, pdfPreset: params.pdfPreset, documentName: workDoc }, { timeoutMs: 300000 });
           files.push(pdfPath);
           steps.push(`PDF vetorial com todas as pranchetas: ${pdfPath}`);
         }

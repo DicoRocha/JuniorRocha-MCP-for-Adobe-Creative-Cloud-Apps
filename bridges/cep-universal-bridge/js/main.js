@@ -437,7 +437,7 @@
           app: adobeAppId,
           bridgeType: "cep",
           appVersion: String(hostEnv.appVersion || "unknown"),
-          pluginVersion: "1.4.27",
+          pluginVersion: "1.4.28",
           capabilities: ["extendscript", "evalScript", "dom", "inspectDom"]
         })
       );

@@ -1,6 +1,6 @@
 ---
 name: design-adaptacao-formatos
-description: Derivar uma arte-chave para outros formatos (4:5 → 9:16, 1:1, 1,91:1, A5/A4 impresso) recompondo, não esticando — reenquadrar a foto, mover a hierarquia, ajustar tamanhos de tipo e zonas seguras, em Photoshop ou InDesign. Use quando o pedido pedir "versão story", "todos os formatos", "adapta para…", ou numa campanha multipeça.
+description: Derivar uma arte-chave para outros formatos (4:5 → 9:16, 1:1, 1,91:1, A5/A4 impresso) recompondo, não esticando — reenquadrar a foto, mover a hierarquia, ajustar tamanhos de tipo e zonas seguras, em Photoshop, Illustrator ou InDesign. Use quando o pedido pedir "versão story", "todos os formatos", "adapta para…", ou numa campanha multipeça.
 ---
 
 # design-adaptacao-formatos — recompor para cada proporção
@@ -44,6 +44,16 @@ texto pequeno, contraste ou blocos apertados (formatos baixos como 1,91:1 quase 
 | 1:1 (1080×1080) | Perde 270 px: título pode ir para o lado da foto; cortar apoio se não couber |
 | 1,91:1 (1200×630) | Layout lado a lado: foto à esquerda/direita, texto no outro lado; título mais curto |
 | Impresso A5/A4 | Refazer no InDesign (`print-flyer-cartaz`) com a foto em alta e o PSD vinculado |
+
+## 2b. Illustrator (arte vetorial)
+
+1. `ai_manage_artboards { operation: "duplicate", index, newName: "Story" }`: a prancheta e a arte, ao lado.
+2. `ai_manage_artboards { operation: "resize", index: <nova>, preset: "instagram story", scaleContent: true }`:
+   a arte acompanha mantendo as proporções (posições seguem cada eixo). `operation: "presets"` lista os tamanhos.
+3. Recompor à mão o que pedir (o mesmo das regras acima: mover a hierarquia, não esticar); conferir com
+   `ai_get_artboard_preview`. Para impresso, `preset: "a4"` / `"a5"` num documento CMYK.
+4. Versão em outro idioma: duplicar a prancheta e `ai_replace_text { artboardIndex: <cópia>, search, replace }`
+   (mantém o estilo; a resposta diz se algum texto estourou).
 
 ## 3. InDesign (impresso a partir do digital)
 

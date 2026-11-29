@@ -82,7 +82,8 @@ describe("word-by-word captions (18/11/2026)", () => {
 describe("Illustrator Export for Screens (18/11/2026)", () => {
   it("exports every artboard in one call through exportForScreens and copies the files out of the stage folder", () => {
     const src = fs.readFileSync("src/extendscript/ai-handlers.jsx", "utf8");
-    const body = src.slice(src.indexOf('action === "ai.export.screens"'), src.indexOf('action === "ai.export.file"'));
+    const start = src.indexOf('action === "ai.export.screens"');
+    const body = src.slice(start, src.indexOf('action === "ai.export.file"', start));
     expect(body).toContain("exportForScreens(");
     expect(body).toContain("ExportForScreensType.SE_PNG24");
     expect(body).toContain('"1-" + docSc.artboards.length');

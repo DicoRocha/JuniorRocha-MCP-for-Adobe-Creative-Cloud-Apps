@@ -13,7 +13,7 @@ Esquema do arquivo: `skills/_shared/kit-de-marca.schema.json`. Base: `docs/conhe
 | Fonte | Como |
 |---|---|
 | Manual em PDF | Ler as páginas de cor, tipo e logo |
-| Arquivo do logo (.ai/.svg) | `ai_manage_document` open → `ai_swatches` list → `ai_find_objects` |
+| Arquivo do logo (.ai/.svg) | `ai_manage_document` open → `ai_swatches` list → `ai_inspect_objects` (cores exatas, degradês, fontes e tamanhos de cada trecho do texto) |
 | Peças antigas (PSD/INDD) | `ps_get_layer_tree` (fontes e cores das camadas de texto) · `id_get_document_info` (estilos e amostras) |
 | Site | Pedir à pessoa as cores/fontes ou o manual; não adivinhar pelo print |
 | Nada | Propor (seção 3) e marcar `"status": "proposta"` |
@@ -50,6 +50,11 @@ Esquema do arquivo: `skills/_shared/kit-de-marca.schema.json`. Base: `docs/conhe
 | InDesign | `id_swatches` add com **[c,m,y,k]** para impresso · `id_manage_styles` create (Título, Corpo, Rótulo, CTA, Legenda) |
 | Photoshop | não há amostras por script: guarde o HEX no kit e use em `ps_create_layer` / `ps_edit_text_layer` |
 | After Effects | cores em `[r,g,b]` **0–1** (HEX ÷ 255) |
+
+**Aplicar o kit num arquivo do Illustrator que já existe** (peça antiga, arte de outro fornecedor):
+`ai_replace_font { findFontFamily: "<fonte antiga>", replaceFontFamily: "<fonte do kit>", replaceFontStyle }`
+e `ai_modify_matching { where: { fillColor: "<cor antiga>" }, set: { fillColor: "<cor do kit>" } }` (rode com
+`dryRun: true` antes para ver quantos objetos mudam). Depois `ai_preflight` e prévia.
 
 Grave o kit em `00_briefing/kit-de-marca.json` (ou mostre no chat se não houver arquivo).
 

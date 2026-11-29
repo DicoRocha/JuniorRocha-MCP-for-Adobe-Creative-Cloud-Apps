@@ -49,8 +49,10 @@ Cores por amostra global (`ai_swatches` add) — trocar a cor muda tudo.
 
 ## 5. Arquivo limpo
 
-Camadas nomeadas, grade oculta, sem pontos soltos (`ai_find_objects`), texto em curvas na
-versão de entrega e o editável guardado. `ai_manage_document` save (.ai).
+Camadas nomeadas, grade oculta, sem pontos soltos, texto em curvas na versão de entrega e o editável
+guardado. `ai_preflight { intent: "screen" }` acha pontos soltos, objetos fora da prancheta e texto
+estourado. Logo vindo de esboço ou rabisco vetorizado (`ai_image_trace`): `ai_cleanup_path` (simplify,
+`tolerance` do tamanho do tremido) numa cópia, e compare as duas antes de seguir. `ai_manage_document` save (.ai).
 
 ## 6. Portão de saída
 

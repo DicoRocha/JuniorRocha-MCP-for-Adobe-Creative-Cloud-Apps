@@ -127,6 +127,10 @@ parece outro produto. Na conferência, compare os três níveis lado a lado com 
 
 ## 3c. Medir a referência antes de montar (25/11/2026)
 
+**Referência vetorial (.ai, .pdf, .svg aberto no Illustrator):** não estime, leia. `ai_inspect_objects` dá as
+caixas (visível e geométrica), cores exatas (RGB/CMYK, paradas de degradê), traços, fontes de cada trecho do
+texto (família, estilo, tamanho, entrelinha, tracking) e o ppi das imagens. Use esses números no plano.
+
 - Meça por pixel (cor do fundo, contorno, cartão, botão; bordas de cada forma linha a linha) e converta para o
   formato pedido: 3:4 de uma referência 4:5 = largura × 1,4674 e altura × 1,5652.
 - Liste as formas como componentes: "retângulo arredondado menos recorte de cima, menos fenda à direita, menos

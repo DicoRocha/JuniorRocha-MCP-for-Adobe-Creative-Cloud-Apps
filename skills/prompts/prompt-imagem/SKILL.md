@@ -1,6 +1,12 @@
 ---
 name: prompt-imagem
 description: Escrever prompt de imagem estruturado (sujeito, ação, ambiente, enquadramento, lente, luz, paleta, textura, estilo, formato) com camadas de profundidade numeradas, alvo em vez de proibição e bloco de estilo fixo para séries. Use para keyframes, fundos, produtos e cenas a gerar fora do Adobe.
+entrega: "Prompt de imagem estruturado, com bloco de estilo fixo para séries"
+pecas: "imagem por IA"
+fornecer: "obrigatório: o que a imagem deve mostrar; opcional: referência de estilo"
+exemplos: "Escreve o prompt para a foto do produto | Prompt para uma série de 6 imagens"
+vizinhas: "prompt-asset-sheets (personagem e produto consistentes)"
+depois: "pipeline-ia-externa"
 ---
 
 # prompt-imagem — descrever o alvo com precisão

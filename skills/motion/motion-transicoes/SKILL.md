@@ -1,6 +1,12 @@
 ---
 name: motion-transicoes
 description: Criar e usar um kit de transições de marca no After Effects (wipe, círculo, push, zoom, fade) com dois placeholders de cena e levá-lo ao Premiere — escolha do movimento, duração, easing, cores da marca e regras de quando NÃO usar transição. Use para "transições da marca", "vinheta entre cenas" ou ritmo de edição.
+entrega: "Kit de transições de marca levado para o Premiere"
+pecas: "transições"
+fornecer: "obrigatório: cores da marca"
+exemplos: "Cria transições da marca | Faz um wipe com as cores do cliente"
+vizinhas: "motion-continuidade (cena que vira outra)"
+depois: "video-reels"
 ---
 
 # motion-transicoes — mover o olhar, não enfeitar o corte

@@ -3,6 +3,8 @@
  * inline overrides, and resolves the roles recipes need. Falls back to a neutral palette.
  */
 import * as fs from "node:fs";
+import * as path from "node:path";
+import { resolveSkillsRoot } from "../tools/shared/skills.js";
 
 export interface ResolvedKit {
   colors: { fundo: string; superficie: string; texto: string; textoSecundario: string; destaque: string };
@@ -27,13 +29,62 @@ export interface KitInput {
 const HEX = /^#?[0-9a-f]{6}$/i;
 const norm = (h: string) => (h.startsWith("#") ? h : `#${h}`).toUpperCase();
 
+/** A style family from skills/_shared/estilos.json: same colour roles and font roles as a resolved kit. */
+export interface StyleFamily {
+  id: string;
+  nome: string;
+  quando: string;
+  palavras: string;
+  cores: ResolvedKit["colors"];
+  fontes: ResolvedKit["fonts"];
+  espacamento: Record<string, string>;
+  forma: Record<string, string>;
+  motion: Record<string, string>;
+  foto: Record<string, string>;
+  evitar: string[];
+}
+
+export function loadStyleFamilies(root: string = resolveSkillsRoot()): StyleFamily[] {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(root, "_shared", "estilos.json"), "utf8"));
+    return Array.isArray(raw?.estilos) ? (raw.estilos as StyleFamily[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function styleFamily(id: string): StyleFamily {
+  const all = loadStyleFamilies();
+  const found = all.find((s) => s.id === id.trim().toLowerCase());
+  if (!found) {
+    throw Object.assign(new Error(`Unknown style family '${id}'. Available: ${all.map((s) => s.id).join(", ")}.`), { code: "INVALID_PARAMS" });
+  }
+  return found;
+}
+
+const STYLE_PREFIX = /^estilo:/i;
+
+/**
+ * kitPath may be a kit-de-marca.json, or 'estilo:<id>' for a style family of skills/_shared/estilos.json. A kit file
+ * with "estilo": "<id>" starts from that family and its own colours and fonts win.
+ */
 export function resolveKit(input: KitInput = {}): ResolvedKit {
   const kit: ResolvedKit = { colors: { ...NEUTRAL.colors }, fonts: { ...NEUTRAL.fonts }, source: NEUTRAL.source };
-  if (input.kitPath) {
+  const applyStyle = (id: string) => {
+    const st = styleFamily(id);
+    kit.colors = { ...st.cores };
+    kit.fonts = { ...st.fontes };
+    kit.source = `estilo ${st.id}`;
+  };
+  if (input.kitPath && STYLE_PREFIX.test(input.kitPath)) {
+    applyStyle(input.kitPath.replace(STYLE_PREFIX, ""));
+  } else if (input.kitPath) {
     const raw = JSON.parse(fs.readFileSync(input.kitPath, "utf8")) as {
+      estilo?: string;
       cores?: Array<{ nome?: string; hex?: string; uso?: string; cmyk?: number[] | null }>;
       tipos?: Record<string, { familia?: string; estilo?: string; postscript?: string }>;
     };
+    if (typeof raw.estilo === "string" && raw.estilo) applyStyle(raw.estilo);
     const byUse: Record<string, string> = {};
     const cmykByUse: Record<string, [number, number, number, number]> = {};
     for (const c of raw.cores ?? []) {
@@ -45,7 +96,7 @@ export function resolveKit(input: KitInput = {}): ResolvedKit {
     for (const [use, v] of Object.entries(cmykByUse)) if (roleOf[use]) (kit.cmyk ??= {})[roleOf[use]] = v;
     if (byUse.fundo) kit.colors.fundo = byUse.fundo;
     if (byUse.superficie) kit.colors.superficie = byUse.superficie;
-    else if (byUse.fundo) kit.colors.superficie = byUse.fundo;
+    else if (byUse.fundo && !raw.estilo) kit.colors.superficie = byUse.fundo;
     if (byUse.texto) kit.colors.texto = byUse.texto;
     if (byUse["texto-secundario"]) kit.colors.textoSecundario = byUse["texto-secundario"];
     if (byUse.destaque) kit.colors.destaque = byUse.destaque;
@@ -55,7 +106,7 @@ export function resolveKit(input: KitInput = {}): ResolvedKit {
       if (ps) kit.fonts[role] = ps;
     }
     if (!raw.tipos?.rotulo && raw.tipos?.titulo) kit.fonts.rotulo = kit.fonts.titulo;
-    kit.source = input.kitPath;
+    kit.source = raw.estilo ? `${input.kitPath} (sobre o estilo ${raw.estilo})` : input.kitPath;
   }
   for (const [k, v] of Object.entries(input.colors ?? {})) {
     if (typeof v === "string" && HEX.test(v)) (kit.colors as Record<string, string>)[k] = norm(v);
@@ -173,6 +224,7 @@ function contrast(a: [number, number, number], b: [number, number, number]): num
 
 /** Caption spelling from the kit: termos (names spelled right) + glossario ('wrong' -> 'right') + the client name. */
 export function kitCaptionTerms(kitPath: string): { terms: string[]; glossary: Record<string, string> } {
+  if (STYLE_PREFIX.test(kitPath)) return { terms: [], glossary: {} };
   const raw = JSON.parse(fs.readFileSync(kitPath, "utf8")) as { cliente?: string; termos?: unknown; glossario?: unknown };
   const terms = new Set<string>();
   if (typeof raw.cliente === "string" && raw.cliente.trim()) terms.add(raw.cliente.trim());

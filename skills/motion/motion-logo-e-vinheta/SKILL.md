@@ -1,6 +1,12 @@
 ---
 name: motion-logo-e-vinheta
 description: Animar logo e criar vinhetas de abertura e encerramento no After Effects — logo vetorial do Illustrator como camadas, revelação construída a partir da geometria da marca, 2–5 s, som opcional, versões com fundo e transparente. Use para intro/outro de vídeos, assinatura de anúncios e reels.
+entrega: "Logo animado e vinheta de abertura ou encerramento de 2 a 5 s"
+pecas: "vinheta, logo animado"
+fornecer: "obrigatório: logo vetorial; opcional: som"
+exemplos: "Anima o logo para a abertura | Faz uma vinheta de 3 segundos"
+vizinhas: "motion-transicoes (kit de transições)"
+depois: "video-reels; vetor-pacote-de-marca"
 ---
 
 # motion-logo-e-vinheta — a marca entra com intenção

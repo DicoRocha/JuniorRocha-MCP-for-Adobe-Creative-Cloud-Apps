@@ -1,6 +1,12 @@
 ---
 name: foto-fundamentos
 description: Regras básicas obrigatórias para qualquer trabalho com foto no Lightroom Classic ou no Photoshop — proteger o original (snapshot, cópia virtual, cópia do arquivo), medir antes de mexer, ciclo técnico → tom → cor → look, conferir lote, saída. Carregue antes de foto-revelacao, foto-retrato, foto-produto, foto-triagem-e-lote, foto-recorte-e-composicao e foto-saida.
+entrega: "Foto tratada com o original protegido e medição antes de mexer"
+pecas: "qualquer foto"
+fornecer: "obrigatório: a foto; opcional: destino e referência de look"
+exemplos: "Melhora essa foto | Trata a foto sem estragar o original"
+vizinhas: "foto-revelacao (Lightroom passo a passo); foto-retrato (pessoas)"
+depois: "foto-revelacao; foto-saida"
 ---
 
 # foto-fundamentos — a base de todo tratamento

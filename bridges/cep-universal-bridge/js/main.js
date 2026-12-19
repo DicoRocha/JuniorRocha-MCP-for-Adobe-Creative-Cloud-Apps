@@ -180,6 +180,18 @@
     return dirs;
   }
 
+  /** Paths of es3-runtime.jsx and the app's handler file, or null. */
+  function resolveExtendScriptPaths() {
+    var handlerName = HANDLER_FILE_MAP[adobeAppId];
+    var dirs = candidateJsxDirs();
+    for (var i = 0; i < dirs.length; i++) {
+      var runtimePath = path.join(dirs[i], "es3-runtime.jsx");
+      var handlerPath = path.join(dirs[i], handlerName);
+      if (fs.existsSync(runtimePath) && fs.existsSync(handlerPath)) return { runtime: runtimePath, handler: handlerPath };
+    }
+    return null;
+  }
+
   function resolveExtendScriptBundle() {
     var handlerName = HANDLER_FILE_MAP[adobeAppId];
     var dirs = candidateJsxDirs();
@@ -200,6 +212,22 @@
 
   var ws = null;
   var reconnectTimer = null;
+  var pendingReplies = [];
+  function currentSocket() {
+    return ws;
+  }
+  // Answers that found no open connection go out as soon as the panel is connected again.
+  function flushPendingReplies(sock) {
+    var keep = [];
+    for (var i = 0; i < pendingReplies.length; i++) {
+      try {
+        sock.send(pendingReplies[i]);
+      } catch (_eFl) {
+        keep.push(pendingReplies[i]);
+      }
+    }
+    pendingReplies = keep;
+  }
   var hubUrl = "ws://127.0.0.1:31001/plugin";
 
   function setStatus(connected) {
@@ -209,10 +237,110 @@
     if (typeof isBackground !== "undefined" && isBackground) sendCepEvent(EVT_ALIVE, connected ? "1" : "0");
   }
 
+  // Sends an answer on the socket the command came on, or, if that one dropped while the app worked (save, open),
+  // on the panel's current connection: the hub still waits for it by id (1.4.29).
+  function replySocket(original) {
+    return {
+      send: function (text) {
+        // readyState 2/3 = closing/closed: that answer would be lost.
+        var gone = function (x) { return !x || x.readyState === 2 || x.readyState === 3; };
+        var target = !gone(original) ? original : currentSocket();
+        if (!gone(target)) target.send(text);
+        else pendingReplies.push(text);
+      }
+    };
+  }
+
+  /**
+   * After Effects 27 (16-17/12/2026): save, open and import called straight from evalScript open a native progress
+   * bar or dialog, and the evalScript answer is lost (the command "hangs" for its whole timeout). Run inside
+   * app.scheduleTask a few seconds later, they always worked. So a command sent with options.scheduled runs as a
+   * scheduled task: the evalScript only schedules it and returns at once, the task writes its JSON result to a
+   * temp file, and this page waits for that file (node fs, so the page and its socket stay responsive).
+   */
+  var SCHEDULE_DELAY_MS = 3000;
+  function toFwd(p) {
+    return String(p).replace(/\\/g, "/");
+  }
+  function runScheduled(packet, undoName) {
+    var paths = resolveExtendScriptPaths();
+    if (!paths) return Promise.resolve(null);
+    var os = require("os");
+    var token = "jrmcp_" + String(packet.id).replace(/[^A-Za-z0-9_]/g, "") + "_" + Date.now();
+    var outFile = path.join(os.tmpdir(), token + ".json");
+    var tmpFile = outFile + ".part";
+    var delay = Math.max(500, Number((packet.options && packet.options.scheduleDelayMs) || SCHEDULE_DELAY_MS));
+    var call =
+      "__mcpExecuteWithUndo(" + JSON.stringify(adobeAppId) + ", " + JSON.stringify(undoName) +
+      ", function() { return __mcpDispatch(" + JSON.stringify(packet.action) + ", " + JSON.stringify(packet.params || {}) +
+      ", " + JSON.stringify(packet.options || {}) + "); })";
+    var task =
+      "var __jrR; try { $.evalFile(new File(" + JSON.stringify(toFwd(paths.runtime)) + ")); $.evalFile(new File(" +
+      JSON.stringify(toFwd(paths.handler)) + ")); __jrR = " + call + "; } catch (__jrE) { __jrR = '{\"ok\":false,\"error\":{\"code\":\"SCHEDULED_TASK_FAILED\",\"message\":' + " +
+      "(typeof JSON !== 'undefined' ? JSON.stringify(String(__jrE) + (__jrE && __jrE.line ? ' (line ' + __jrE.line + ')' : '')) : '\"error\"') + '}}'; } " +
+      "var __jrF = new File(" + JSON.stringify(toFwd(tmpFile)) + "); __jrF.encoding = 'UTF-8'; __jrF.open('w'); __jrF.write(__jrR); __jrF.close(); " +
+      "__jrF.rename(" + JSON.stringify(path.basename(outFile)) + ");";
+    var schedule = "app.scheduleTask(" + JSON.stringify(task) + ", " + delay + ", false); 'scheduled';";
+    var limitMs = Math.max(10000, Number((packet.options && packet.options.timeoutMs) || 70000));
+    return evalExtendScript(schedule).then(function (r) {
+      if (r !== "scheduled") return null; // the host refused to schedule: run it the usual way
+      appendLog("Agendado no After (" + packet.action + "), aguardando o resultado.");
+      return new Promise(function (resolve) {
+        var started = Date.now();
+        (function poll() {
+          if (fs.existsSync(outFile)) {
+            var text = "";
+            try {
+              text = String(fs.readFileSync(outFile, "utf8")).replace(/^\uFEFF/, "");
+              fs.unlinkSync(outFile);
+            } catch (_eRd) {}
+            resolve(text);
+            return;
+          }
+          if (Date.now() - started > limitMs) {
+            resolve(
+              JSON.stringify({
+                ok: false,
+                error: {
+                  code: "SCHEDULED_TASK_TIMEOUT",
+                  message:
+                    "After Effects did not finish '" + packet.action + "' within " + Math.round(limitMs / 1000) +
+                    " s. It may still be running (heavy project) or be stopped on a dialog or the Home screen."
+                }
+              })
+            );
+            return;
+          }
+          setTimeout(poll, 250);
+        })();
+      });
+    });
+  }
+
   async function handleCommandPacket(packet, socket) {
     var startMs = Date.now();
-    var ws = socket;
+    var ws = replySocket(socket);
     try {
+      if (packet.options && packet.options.scheduled && adobeAppId === "after-effects") {
+        var schedUndo = (packet.options && packet.options.undoGroup) || ("MCP: " + packet.action);
+        var schedRaw = await runScheduled(packet, schedUndo);
+        if (schedRaw !== null) {
+          var schedParsed;
+          try {
+            schedParsed = JSON.parse(schedRaw);
+          } catch (_eSp) {
+            schedParsed = { ok: false, error: { code: "SCHEDULED_TASK_FAILED", message: String(schedRaw).slice(0, 300) } };
+          }
+          ws.send(
+            JSON.stringify(
+              schedParsed.ok
+                ? { type: "response", id: packet.id, app: adobeAppId, bridgeType: "cep", ok: true, durationMs: Date.now() - startMs, data: schedParsed.data }
+                : { type: "response", id: packet.id, app: adobeAppId, bridgeType: "cep", ok: false, durationMs: Date.now() - startMs, error: schedParsed.error }
+            )
+          );
+          return;
+        }
+      }
       var bundle = resolveExtendScriptBundle();
       var undoName = (packet.options && packet.options.undoGroup) || ("MCP: " + packet.action);
       var script =
@@ -437,7 +565,7 @@
           app: adobeAppId,
           bridgeType: "cep",
           appVersion: String(hostEnv.appVersion || "unknown"),
-          pluginVersion: "1.4.28",
+          pluginVersion: "1.4.30",
           capabilities: ["extendscript", "evalScript", "dom", "inspectDom"]
         })
       );
@@ -446,6 +574,17 @@
     socket.onmessage = function (ev) {
       try {
         var msg = JSON.parse(ev.data);
+        if (msg.type === "hello_ack") flushPendingReplies(socket);
+        if (msg.type === "duplicate") {
+          // Another copy of this panel already serves this app (the hub keeps the working one): stand by.
+          standbyUntil = Date.now() + (msg.retryAfterMs || 30000);
+          appendLog("Outra copia deste painel ja esta conectada neste app; esta fica em espera.");
+          if (statusBadge) {
+            statusBadge.textContent = "Em espera (outra copia conectada)";
+            statusBadge.className = "badge connected";
+          }
+          return;
+        }
         if (msg.type === "notice" || msg.type === "hello_ack") {
           var noticeText = msg.type === "notice" ? msg.text : msg.notice;
           var noticeEl = document.getElementById("notice");
@@ -466,9 +605,14 @@
       }
     };
 
-    socket.onclose = function () {
+    socket.onclose = function (ev) {
       if (ws !== socket) return;
       ws = null;
+      if (ev && ev.code === 4009) {
+        if (!standbyUntil) standbyUntil = Date.now() + 30000;
+        scheduleReconnect(Math.max(2500, standbyUntil - Date.now()));
+        return;
+      }
       setStatus(false);
       scheduleReconnect();
     };
@@ -479,12 +623,14 @@
     };
   }
 
-  function scheduleReconnect() {
+  var standbyUntil = 0;
+  function scheduleReconnect(delayMs) {
     if (passive || disabled || reconnectTimer) return;
     reconnectTimer = setTimeout(function () {
       reconnectTimer = null;
+      standbyUntil = 0;
       connect();
-    }, 2500);
+    }, delayMs || 2500);
   }
 
   if (btnReconnect) {

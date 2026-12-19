@@ -685,7 +685,11 @@ const DOC_FREE_ACTIONS = new Set([
   "ps.fonts.list",
   "ps.action.list",
   "ps.template.socialPost",
-  "ps.recipe.carouselSetup"
+  "ps.recipe.carouselSetup",
+  "ps.layout.build",
+  "ps.imageStack",
+  "ps.recipe.batchWatermark",
+  "ps.recipe.batchMockup"
 ]);
 
 function docError(code, message) {
@@ -718,7 +722,7 @@ function findDocument(name) {
 function needsDocument(actionName, params) {
   if (DOC_FREE_ACTIONS.has(actionName)) return false;
   // recipes that open their source file themselves (filePath) work on that file, not on an open document
-  if (params.filePath && /^ps\.recipe\.(removeBackground|popOut|productShot)$/.test(actionName)) return false;
+  if (params.filePath && /^ps\.recipe\.(removeBackground|popOut|productShot|sticker|idPhoto)$/.test(actionName)) return false;
   if (actionName === "ps.batch" && Array.isArray(params.operations) && params.operations.length) {
     return !params.operations.every((op) => op && op.params && op.params.documentName);
   }
@@ -1611,7 +1615,7 @@ function connect() {
         app: "photoshop",
         bridgeType: "uxp",
         appVersion: app.version || "unknown",
-        pluginVersion: "1.4.24",
+        pluginVersion: "1.4.25",
         capabilities: ["dom", "batchPlay", "executeUxp", "snapshot", "extendscriptHybrid"]
       })
     );

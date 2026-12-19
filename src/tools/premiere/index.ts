@@ -1,6 +1,7 @@
 import * as path from "node:path";
 import { watchRender } from "../../media/render-watch.js";
 import { z } from "zod";
+import { CAPTION_STYLES, mergeBilingual } from "./graphics.js";
 import { lookSettings, VIDEO_LOOKS } from "../../core/video-looks.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { BridgeRouter } from "../../core/bridge-router.js";
@@ -15,7 +16,7 @@ import { parseSrt } from "../../media/captions.js";
 import { auditPremiere, summarize, type PrAuditData } from "../../core/audit.js";
 import { FORMATS } from "../../core/formats.js";
 import { loadAudio } from "../../media/ffmpeg.js";
-import { measureLoudness } from "../../media/audio-analysis.js";
+import { detectBeats, measureLoudness } from "../../media/audio-analysis.js";
 import * as fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { CatalogCache, normalizeText, suggestEffects } from "../../core/effect-catalog.js";
@@ -279,16 +280,41 @@ export function registerPremiereTools(server: McpServer, router: BridgeRouter): 
 
   server.tool(
     "pr_manage_markers",
-    "List or add timeline markers on the active Premiere Pro sequence.",
+    "List or add timeline markers on the active Premiere Pro sequence. add takes one time, a list (times), or the " +
+      "beats of a music file (beatsFrom: a marker every N beats, to cut or animate on the beat), and removeAll clears them.",
     {
-      operation: z.enum(["list", "add"]).default("list"),
+      operation: z.enum(["list", "add", "removeAll"]).default("list"),
       timeSeconds: z.coerce.number().min(0).optional().default(0),
       durationSeconds: z.number().min(0).optional(),
       name: z.string().optional(),
-      comments: z.string().optional()
+      comments: z.string().optional(),
+      times: z.array(z.number().min(0)).max(2000).optional().describe("add: many markers at once (sequence seconds)."),
+      beatsFrom: z.string().optional().describe("add: music file (wav/mp3/…) whose beats become markers."),
+      every: z.number().int().min(1).max(16).optional().default(1).describe("beatsFrom: one marker every N beats (4 = once a bar in 4/4)."),
+      offsetSeconds: z.number().optional().default(0).describe("beatsFrom/times: where the music starts on the timeline."),
+      color: z.number().int().min(0).max(7).optional().describe("Marker colour index 0–7 (Premiere's marker colours).")
     },
     async (params) => {
       try {
+        if (params.operation === "add" && (params.beatsFrom || params.times?.length)) {
+          let times = params.times ?? [];
+          let beatInfo: { bpm: number | null; confidence: number } | undefined;
+          if (params.beatsFrom) {
+            const samples = await loadAudio(params.beatsFrom, 16000);
+            const b = detectBeats(samples, 16000);
+            if (!b.beats.length) throw new Error("No steady beat found in that file (speech or free tempo); place the markers by hand or with times.");
+            beatInfo = { bpm: b.bpm, confidence: b.confidence };
+            times = b.beats.filter((_t, i) => i % (params.every ?? 1) === 0);
+          }
+          const off = params.offsetSeconds ?? 0;
+          const res = await router.dispatch(
+            "premiere",
+            "pr.markers.manage",
+            { operation: "addMany", times: times.map((t) => Math.round((t + off) * 1000) / 1000).filter((t) => t >= 0), name: params.name ?? (params.beatsFrom ? "Batida" : ""), comments: params.comments, color: params.color },
+            { timeoutMs: 120000, undoGroup: "MCP: Markers" }
+          );
+          return formatSuccessResponse({ ...(res.data as object), ...(beatInfo ? { bpm: beatInfo.bpm, beatConfidence: beatInfo.confidence, every: params.every } : {}) });
+        }
         const res = await router.dispatch("premiere", "pr.markers.manage", params);
         return formatSuccessResponse(res.data);
       } catch (err) {
@@ -906,7 +932,7 @@ export function registerPremiereTools(server: McpServer, router: BridgeRouter): 
       "made with ae_export_mogrt). Premiere's native caption track cannot be styled by script; use this when the look " +
       "matters. Build the SRT with media_build_captions (maxLines 1–2, maxChars 16–32). Without filePath it uses the " +
       "built-in caption template (vertical or horizontal by the sequence, scaled to its height; fields: Texto, " +
-      "Cor do texto, Cor da caixa, Tamanho, Opacidade da caixa, Altura, Entrada animada - set them with extraValues).",
+      "Cor do texto, Cor da caixa, Tamanho (0–300), Opacidade da caixa, Sombra (%), Contorno (px), Altura, Entrada animada - set them with extraValues).",
     {
       filePath: z.string().optional().describe("The caption .mogrt (default: the built-in template)."),
       srtPath: z.string().optional(),
@@ -916,13 +942,24 @@ export function registerPremiereTools(server: McpServer, router: BridgeRouter): 
       offsetSeconds: z.number().optional().describe("Shift every cue (cue times are relative to the sequence start)."),
       videoTrackIndex: z.number().int().min(0).optional().default(2),
       audioTrackIndex: z.number().int().min(0).optional().default(0),
-      maxCues: z.number().int().positive().optional().default(400)
+      maxCues: z.number().int().positive().optional().default(400),
+      style: z
+        .enum(["limpa", "pop", "marca-texto"])
+        .optional()
+        .describe("Built-in template only: limpa (white, no box, thin outline), pop (big yellow, black outline, animated entrance), marca-texto (dark text on a yellow highlighter box). extraValues win."),
+      secondarySrtPath: z.string().optional().describe("Bilingual: SRT in the second language; each cue gets the one it overlaps most on a second line."),
+      secondaryCues: z.array(z.object({ start: z.number().min(0), end: z.number().min(0), text: z.string() })).optional()
     },
     async (params) => {
       try {
         let cues = params.cues ?? [];
         if (params.srtPath) cues = parseSrt(fs.readFileSync(params.srtPath, "utf8")).map((c) => ({ start: c.start, end: c.end, text: c.text }));
         if (!cues.length) throw new Error("Give srtPath or cues.");
+        let second = params.secondaryCues ?? [];
+        if (params.secondarySrtPath) second = parseSrt(fs.readFileSync(params.secondarySrtPath, "utf8")).map((c) => ({ start: c.start, end: c.end, text: c.text }));
+        if (second.length) cues = mergeBilingual(cues, second);
+        const styleValues = params.style && !params.filePath ? CAPTION_STYLES[params.style] : undefined;
+        if (params.style && params.filePath) throw new Error("style applies to the built-in template only; set your template's fields with extraValues.");
         if (cues.length > (params.maxCues ?? 400)) throw new Error(`${cues.length} cues is more than maxCues (${params.maxCues}); split the file or raise maxCues.`);
         const res = await router.dispatch(
           "premiere",
@@ -931,6 +968,10 @@ export function registerPremiereTools(server: McpServer, router: BridgeRouter): 
             ...params,
             cues,
             srtPath: undefined,
+            secondarySrtPath: undefined,
+            secondaryCues: undefined,
+            style: undefined,
+            extraValues: styleValues ? { ...styleValues, ...(params.extraValues ?? {}) } : params.extraValues,
             defaultTemplates: params.filePath
               ? undefined
               : {

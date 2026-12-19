@@ -26,7 +26,9 @@ Leia só as skills que o pedido toca: `jradb_get_skill({ name })`.
    `lr_execute_lua`) só para o que não existe, em scripts curtos. Script longo trava o app.
 4. **Erro:** leia `hint` e `nextTools` do erro. `BRIDGE_TIMEOUT` → não reenvie em laço.
    `APP_BUSY`/`HOST_BLOCKED` → peça para a pessoa olhar o app. Detalhes: `ops-recuperacao`.
-5. **Saída:** nenhuma entrega sem o portão de `qa-revisao-visual`.
+5. **Saída:** nenhuma entrega sem o portão de `qa-revisao-visual`. Depois da entrega, chame
+   `jradb_explore { depois: "<skill ou receita usada>" }` e ofereça uma linha "com isso você
+   também pode…". Pessoa perdida no começo: `jradb_explore` sem argumentos (ou o atalho `/comece-aqui`).
 6. **Escopo:** o MCP automatiza os apps. Imagem e vídeo gerados por IA vêm da IA nativa do app
    ou de terceiros (Higgsfield, Magnific); aqui você escreve o prompt e reimporta o resultado.
 7. **Verdade:** nada de preço, depoimento, número, selo ou resultado inventado. Segmentos
@@ -91,6 +93,7 @@ formato/canal, prazo de marca (logo, cores, fontes). Sem objetivo ou formato, pe
 | Animação de logo, vinheta | `motion-direcao-de-arte` → `motion-logo-e-vinheta` |
 | Texto animado, legenda animada | `motion-direcao-de-arte` → `motion-tipografia-cinetica` → `motion-legendas-dinamicas` (legenda palavra por palavra, estilos de criador) |
 | Lyric video, texto no ritmo da música | `motion-direcao-de-arte` → `motion-lyric-video` → `motion-tipografia-cinetica` → `qa-revisao-video` |
+| Produto 3D girando, objeto 3D, câmera em volta (After 2027) | `motion-direcao-de-arte` → `motion-3d-produto` → `qa-revisao-video` |
 | Lower third, títulos, .mogrt para Premiere | `motion-graficos-de-video` |
 | Post animado a partir de arte pronta | `motion-post-animado` |
 | Roteiro de reels/shorts/TikTok | `roteiro-reels-shorts` |
@@ -99,6 +102,7 @@ formato/canal, prazo de marca (logo, cores, fontes). Sem objetivo ou formato, pe
 | Vídeo de anúncio 6/15/30 s | `roteiro-anuncio-video` → `video-fundamentos` → `video-anuncio` → `qa-revisao-video` |
 | UGC, review, depoimento curto | `roteiro-ugc` → `video-fundamentos` → `video-ugc` → `qa-revisao-video` |
 | VSL, aula, entrevista, talking head longo | `roteiro-vsl` → `video-fundamentos` → `video-fala-limpa` → `video-vsl` → `video-legendas-e-som` → `qa-revisao-video` |
+| Cortes curtos de vídeo longo, corte pelo roteiro, podcast com troca de câmera, antes e depois, batida | `video-fundamentos` → `video-fluxos-de-edicao` → `video-fala-limpa` → `video-legendas-e-som` → `qa-revisao-video` |
 | Flyer, cartaz | `print-fundamentos` → `print-flyer-cartaz` |
 | Folder, brochura, livreto | `plan-espelho-impresso` → `print-fundamentos` → `print-brochura-folder` |
 | Catálogo, cardápio, tabela de preços, crachás | `print-fundamentos` → `print-catalogo` (`id_data_merge`) |
@@ -114,6 +118,7 @@ formato/canal, prazo de marca (logo, cores, fontes). Sem objetivo ou formato, pe
 | Transições da marca | `motion-transicoes` |
 | Explicativo animado sem "troca de slide" | `motion-direcao-de-arte` → `motion-continuidade` |
 | Estilo de motion da marca | `motion-estilos` |
+| "Quero aquele efeito em que…" (efeito descrito sem nome) | `motion-vocabulario` → a skill de motion que ele indicar |
 | Manual, guia, apostila, livro | `plan-espelho-impresso` → `print-fundamentos` → `print-manual` |
 | Apresentação em PDF 16:9 | `print-apresentacao` |
 | Cartão de visita, timbrado, envelope, assinatura | `print-fundamentos` → `print-papelaria` |
@@ -122,6 +127,29 @@ formato/canal, prazo de marca (logo, cores, fontes). Sem objetivo ou formato, pe
 | Antes de mostrar proposta criativa | `qa-anti-generico` |
 | Entrega de peça estática | `craft-acessibilidade` → `craft-organizacao-camadas` → `qa-revisao-visual` → `qa-preflight-entrega` |
 | Entrega de vídeo | `qa-revisao-video` → `qa-preflight-entrega` |
+
+### Skills que se confundem
+
+| Se o pedido é… | Use | Não confunda com |
+|---|---|---|
+| Cards separados, cada um fecha em si | `social-carrossel` | `social-carrossel-seamless` (um painel contínuo cortado nas emendas) |
+| Lower third, título, CTA para preencher no Premiere | `motion-graficos-de-video` | `motion-post-animado` (arte estática que vira post animado) |
+| Frase animada com ritmo de fala (abertura, citação) | `motion-tipografia-cinetica` | `motion-legendas-dinamicas` (legenda da fala inteira, estilo criador) e `motion-lyric-video` (letra no ritmo da música, câmera 3D) |
+| Vídeo curto vertical com B-roll e gancho | `video-reels` | `video-ugc` (criador falando para o celular) e `video-anuncio` (6/15/30 s com oferta) |
+| Escrever o roteiro da VSL | `roteiro-vsl` | `video-vsl` (editar a gravação no Premiere) |
+| Não sabe que tipo de vídeo fazer | `plan-roteiro-video` | as skills `roteiro-*` (já com o formato escolhido) |
+| Revelar a foto passo a passo | `foto-revelacao` | `foto-zonas` (decidir tom e contraste por números L*) |
+| Montagem, troca de fundo, texto atrás do sujeito | `foto-recorte-e-composicao` | `foto-produto` (padrão de e-commerce em lote) |
+| Montar ou ler o kit da marca | `plan-brand-kit` | `craft-marca` (aplicar o logo certo em cada peça) |
+| Desenhar o logo | `vetor-logo-e-selo` | `vetor-pacote-de-marca` (exportar todas as versões) |
+| Linguagem de movimento de uma peça | `motion-direcao-de-arte` | `motion-estilos` (biblioteca de estilos da marca) |
+| Descreveu um efeito e não sabe o nome | `motion-vocabulario` | `motion-estilos` (estilos já escolhidos) |
+| Arte pronta em outros tamanhos | `design-adaptacao-formatos` | `craft-formatos` (tabela de tamanhos e zonas seguras) |
+| Conferir a peça antes de mostrar | `qa-revisao-visual` | `qa-preflight-entrega` (pacote final) e `qa-anti-generico` (cara de template) |
+
+Famílias de estilo genéricas (cores, fontes, forma, motion, foto) ficam em `_shared/estilos.json` e entram nas
+receitas por `kitPath: "estilo:<id>"`. Atalhos como prompt do MCP: `/carrossel`, `/post`, `/thumbnail`, `/logo`,
+`/vinheta`, `/lower-third`, `/reels`, `/remover-fundo`, `/flyer`, `/revelar-fotos`.
 
 Contrato de cada app (unidades, ferramentas, armadilhas): `app-photoshop`, `app-lightroom`,
 `app-illustrator`, `app-after-effects`, `app-premiere`, `app-indesign`. Leia o do app antes do

@@ -1,6 +1,12 @@
 ---
 name: plan-conceito-criativo
 description: Criar 2–3 caminhos criativos distintos para uma campanha ou peça-mãe — insight, ideia, assinatura, território visual e esboço da arte-chave — antes de produzir em série. Use depois do briefing e antes de qualquer lote de peças.
+entrega: "Dois ou três caminhos criativos com insight, ideia e esboço da arte-chave"
+pecas: "conceito, arte-chave"
+fornecer: "obrigatório: briefing"
+exemplos: "Me dá três ideias de campanha | Qual o conceito para o lançamento?"
+vizinhas: "plan-moodboard (direção visual); craft-filosofia-visual (regras da série)"
+depois: "plan-campanha"
 ---
 
 # plan-conceito-criativo — da tensão à arte-chave

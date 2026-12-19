@@ -1,6 +1,12 @@
 ---
 name: video-vsl
 description: Editar VSL (vídeo de vendas) e vídeos longos de fala no Premiere — transcrição, corte de pausas e tropeços, estrutura por blocos do roteiro, B-roll e telas de prova, gráficos .mogrt, legendas, trilha com ducking e capítulos/marcadores. Use para VSL, aula, webinar editado e vídeo explicativo de 3–30 min.
+entrega: "VSL e vídeo longo de fala editados por blocos, com B-roll e capítulos"
+pecas: "VSL, vídeo longo"
+fornecer: "obrigatório: gravação e roteiro"
+exemplos: "Edita a VSL | Monta o vídeo de 10 minutos"
+vizinhas: "video-fala-limpa (só a fala)"
+depois: "qa-revisao-video"
 ---
 
 # video-vsl — fala que segura até a oferta

@@ -1,6 +1,12 @@
 ---
 name: qa-preflight-entrega
 description: Fechar e entregar um trabalho — estrutura de pastas da campanha, nomes e versões, arquivos editáveis salvos, saídas por canal em 06_entrega, PDFs de impressão e aprovação, pacote, folha de contato e relatório honesto (feito, suposto, não verificado, pendente). Use no fim de qualquer peça, série ou campanha.
+entrega: "Trabalho fechado: pastas, nomes, saídas por canal, pacote e relatório"
+pecas: "entrega"
+fornecer: "obrigatório: as peças finais"
+exemplos: "Prepara a entrega para o cliente | Organiza tudo para enviar"
+vizinhas: "qa-revisao-visual (conferir antes)"
+depois: "jradb_contact_sheet"
 ---
 
 # qa-preflight-entrega — o pacote final

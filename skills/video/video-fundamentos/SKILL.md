@@ -1,6 +1,12 @@
 ---
 name: video-fundamentos
 description: Regras básicas obrigatórias para qualquer edição no Premiere Pro (e entrega de vídeo do After Effects) — proteger o projeto do usuário (sequência duplicada, nunca salvar sem pedir), cortes sem micro-cortes, conferir quadros e áudio, -14 LUFS para redes, exportar pelo Media Encoder e conferir o arquivo. Carregue antes de video-fala-limpa, video-reels, video-legendas-e-som, video-cor-e-export, video-anuncio, video-ugc e video-vsl.
+entrega: "Edição feita com o projeto protegido e cortes conferidos"
+pecas: "qualquer edição"
+fornecer: "obrigatório: projeto e material"
+exemplos: "Edita esse vídeo | Monta a sequência"
+vizinhas: "app-premiere (ferramentas)"
+depois: "qa-revisao-video"
 ---
 
 # video-fundamentos — a base de toda edição

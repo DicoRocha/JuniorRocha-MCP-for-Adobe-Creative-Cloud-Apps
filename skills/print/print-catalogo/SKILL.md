@@ -1,6 +1,12 @@
 ---
 name: print-catalogo
 description: Diagramar catálogo, cardápio, tabela de preços ou lista de produtos no InDesign com dados vindos de planilha — template com estilos, mesclagem de dados (id_data_merge) em registros por página, imagens por campo, revisão de preços e preflight para gráfica. Use quando houver muitos itens com a mesma estrutura.
+entrega: "Catálogo, cardápio ou tabela de preços montado a partir de planilha"
+pecas: "catálogo, cardápio"
+fornecer: "obrigatório: planilha de produtos e fotos"
+exemplos: "Monta o catálogo com essa planilha | Faz o cardápio do restaurante"
+vizinhas: "plan-espelho-impresso (planejar páginas)"
+depois: "qa-preflight-entrega"
 ---
 
 # print-catalogo — muitos itens, um padrão

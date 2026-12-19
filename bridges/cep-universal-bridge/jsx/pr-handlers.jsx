@@ -225,8 +225,17 @@ function __prFindComponentProperty(component, displayName) {
   return null;
 }
 
-/** Sets static values and/or keyframes on a component; unknown parameters are reported. */
-function __prApplyComponentValues(component, values, keyframes) {
+/**
+ * Sets static values and/or keyframes on a component; unknown parameters are reported. Keyframe times are
+ * sequence seconds: Premiere keys a clip in its media time, so they are moved by the clip's start and in point.
+ * LIVE FINDING (Premiere 27.0.1, 18/12/2026): a still image starts at media time 3600 s, so keys sent as raw
+ * seconds all landed before the clip and only the last value showed.
+ */
+function __prApplyComponentValues(component, values, keyframes, clip) {
+  var keyOffset = 0;
+  try {
+    if (clip) keyOffset = clip.inPoint.seconds - clip.start.seconds;
+  } catch (_eOff) {}
   var ignored = [];
   if (values) {
     for (var key in values) {
@@ -254,7 +263,7 @@ function __prApplyComponentValues(component, values, keyframes) {
       try {
         if (!kp.isTimeVarying()) kp.setTimeVarying(true);
         var t = new Time();
-        t.seconds = kf.time;
+        t.seconds = Number(kf.time) + keyOffset;
         kp.addKey(t);
         kp.setValueAtKey(t, kf.value, true);
       } catch (eKf) {
@@ -386,7 +395,10 @@ function __prSetMogrtValues(ti, vals) {
     var cur = prop.getValue();
     var v = vals[key];
     try {
-      if (typeof cur === "string" && cur.charAt(0) === "{" && typeof v === "string") {
+      if (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) && typeof prop.setColorValue === "function") {
+        // Colour parameters take 0-255 channels (a hex string would be refused or set as text).
+        prop.setColorValue(255, parseInt(v.substr(1, 2), 16), parseInt(v.substr(3, 2), 16), parseInt(v.substr(5, 2), 16), true);
+      } else if (typeof cur === "string" && cur.charAt(0) === "{" && typeof v === "string") {
         // AE text parameters come as a JSON text document: replace only the text.
         var doc = JSON.parse(cur);
         doc.textEditValue = v;
@@ -859,6 +871,33 @@ function __mcpDispatch(action, params, _options) {
       }
       return { operation: "add", name: mk.name, timeSeconds: params.timeSeconds || 0 };
     }
+    if (mOp === "addMany") {
+      var mTimes = params.times || [];
+      var mDone = 0;
+      for (var mt = 0; mt < mTimes.length; mt++) {
+        var mkM = markers.createMarker(Number(mTimes[mt]));
+        if (params.name) mkM.name = params.name;
+        if (params.comments) mkM.comments = params.comments;
+        if (typeof params.color === "number") {
+          try {
+            mkM.setColorByIndex(params.color);
+          } catch (_eCol) {}
+        }
+        mDone++;
+      }
+      return { operation: "addMany", added: mDone, first: mTimes.length ? mTimes[0] : null, last: mTimes.length ? mTimes[mTimes.length - 1] : null };
+    }
+    if (mOp === "removeAll") {
+      var mGone = 0;
+      var mCur = markers.getFirstMarker();
+      while (mCur) {
+        var mNext = markers.getNextMarker(mCur);
+        markers.deleteMarker(mCur);
+        mGone++;
+        mCur = mNext;
+      }
+      return { operation: "removeAll", removed: mGone };
+    }
     if (mOp === "list") {
       var mList = [];
       var cur = markers.getFirstMarker();
@@ -1057,7 +1096,7 @@ function __mcpDispatch(action, params, _options) {
       if (!added) {
         throw new Error("Premiere did not add '" + effName + "' to clip " + indicesEa[ia] + " (" + domClip.name + ").");
       }
-      var ignoredEa = added ? __prApplyComponentValues(added, params.parameters, params.keyframes) : [];
+      var ignoredEa = added ? __prApplyComponentValues(added, params.parameters, params.keyframes, domClip) : [];
       var askedKeys = {};
       var askedCount = 0;
       var pk;
@@ -1104,7 +1143,7 @@ function __mcpDispatch(action, params, _options) {
       if (!compSp) {
         throw new Error("Component '" + String(params.componentName || params.componentIndex) + "' not found on clip " + indicesSp[is] + ". Use pr_list_clip_effects.");
       }
-      var ignoredSp = __prApplyComponentValues(compSp, params.parameters, params.keyframes);
+      var ignoredSp = __prApplyComponentValues(compSp, params.parameters, params.keyframes, clipSp);
       resultsSp.push({ clipIndex: indicesSp[is], component: String(compSp.displayName), ignoredParameters: ignoredSp });
     }
     return { updated: resultsSp };
@@ -1604,6 +1643,34 @@ function __mcpDispatch(action, params, _options) {
     return { template: mcFile.fsName, builtInTemplate: mcDefault, scalePercent: Math.round(mcScale * 10) / 10, placed: placed, cues: cues.length, videoTrackIndex: vMc, textParam: textParam, parameters: paramsSeen, failures: failures.slice(0, 20), failureCount: failures.length };
   }
 
+
+  if (action === "pr.clips.enableByTime") {
+    // Multicam by switching: on each listed video track, a clip is on only where the plan says that track is live.
+    var seqEb = __prRequireActiveSequence();
+    var segsEb = params.segments || [];
+    var tracksEb = params.tracks || [];
+    var onEb = 0, offEb = 0;
+    for (var te = 0; te < tracksEb.length; te++) {
+      var trEb = seqEb.videoTracks[tracksEb[te]];
+      if (!trEb) __mcpFail("INVALID_PARAMS", "Video track " + tracksEb[te] + " does not exist.");
+      for (var ce = 0; ce < trEb.clips.numItems; ce++) {
+        var kEb = trEb.clips[ce];
+        var midEb = (kEb.start.seconds + kEb.end.seconds) / 2;
+        var liveEb = null;
+        for (var sg = 0; sg < segsEb.length; sg++) {
+          if (segsEb[sg].start - 0.001 <= midEb && midEb < segsEb[sg].end + 0.001) {
+            liveEb = segsEb[sg].track;
+            break;
+          }
+        }
+        var shouldOn = liveEb === null ? true : liveEb === tracksEb[te];
+        kEb.disabled = !shouldOn;
+        if (shouldOn) onEb++;
+        else offEb++;
+      }
+    }
+    return { clipsOn: onEb, clipsOff: offEb, tracks: tracksEb };
+  }
 
   if (action === "pr.audit") {
     var seqAu = __prRequireActiveSequence();

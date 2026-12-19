@@ -1,6 +1,12 @@
 ---
 name: video-legendas-e-som
 description: Legendas e áudio de vídeo no Premiere — legenda social (tamanho, palavras por linha, tempo, posição, destaque), trilha sob a voz, ducking, efeitos sonoros, níveis em dB e loudness por plataforma. Use depois de montar qualquer vídeo com fala ou música, e sempre em vídeo para rede social.
+entrega: "Legendas sociais e áudio mixado com loudness por plataforma"
+pecas: "legenda, áudio"
+fornecer: "obrigatório: a sequência montada"
+exemplos: "Coloca legenda e trilha | Abaixa a música quando ele fala"
+vizinhas: "motion-legendas-dinamicas (legenda animada no After)"
+depois: "qa-revisao-video"
 ---
 
 # video-legendas-e-som — ouvir e ler sem som

@@ -1,6 +1,12 @@
 ---
 name: craft-tipografia
 description: Escolher e ajustar tipografia de qualquer peça (post, anúncio, vídeo, slide, impresso) — par de fontes por função, escalas por meio (tela, impresso, vídeo), entrelinha, espaçamento, quebra de título, detalhes, e como aplicar em cada app. Use antes de escrever texto numa peça ou quando o texto "parece amador".
+entrega: "Par de fontes, escala e ajuste de texto por mídia"
+pecas: "qualquer peça com texto"
+fornecer: "obrigatório: o texto; opcional: fontes da marca"
+exemplos: "Escolhe as fontes do post | Ajusta a quebra desse título"
+vizinhas: "craft-composicao (hierarquia); motion-tipografia-cinetica (texto animado)"
+depois: "qa-revisao-visual"
 ---
 
 # craft-tipografia — escolha, escala e ajuste fino

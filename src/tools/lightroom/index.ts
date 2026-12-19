@@ -1,5 +1,6 @@
 import { downscaleBase64 } from "../../media/downscale.js";
 import { z } from "zod";
+import { PRODUCT_PRESETS, STYLE_LOOKS, productPreset, styleLook } from "../../core/style-looks.js";
 import { parsePreset, scaleDevelopSettings, translatePreset, withGrayscaleProfile } from "../../media/legacy-preset.js";
 import { REFERENCE_LOOKS, referenceLook } from "../../core/looks.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -122,24 +123,36 @@ export function buildLrColorSettings(p: {
 export function registerLightroomTools(server: McpServer, router: BridgeRouter): void {
   server.tool(
     "lr_apply_look",
-    "Apply a reference look (same as ps_recipe_look and pr_color): " +
+    "Apply a look to photos in Lightroom Classic. One of: look = a reference look (same as ps_recipe_look and pr_color): " +
       Object.keys(REFERENCE_LOOKS).join(", ") +
-      ". Strength controls scaled by intensity (default 0.7); a snapshot is made on the photos first. Apply after the " +
-      "technical and tonal correction (foto-revelacao), then measure.",
+      "; estilo = the look of a style family (skills/_shared/estilos.json), so the photo matches the poster and video of " +
+      "the same family: " +
+      Object.keys(STYLE_LOOKS).join(", ") +
+      "; produto = a development preset for a product photo mode (tone and detail only, the product colour is never " +
+      "changed): " +
+      Object.keys(PRODUCT_PRESETS).join(", ") +
+      ". Strength controls scaled by intensity (default 0.7 for look, 1 for estilo and produto); a snapshot is made on " +
+      "the photos first. Apply after the technical and tonal correction (foto-revelacao), then measure.",
     {
-      look: z.enum(Object.keys(REFERENCE_LOOKS) as [string, ...string[]]),
-      intensity: z.number().min(0).max(1.5).optional().default(0.7),
+      look: z.enum(Object.keys(REFERENCE_LOOKS) as [string, ...string[]]).optional(),
+      estilo: z.enum(Object.keys(STYLE_LOOKS) as [string, ...string[]]).optional(),
+      produto: z.enum(Object.keys(PRODUCT_PRESETS) as [string, ...string[]]).optional(),
+      intensity: z.number().min(0).max(1.5).optional(),
       snapshotName: z.string().optional(),
       ...PhotoTargets
     },
     async (p) => {
       try {
-        const l = referenceLook(p.look);
-        const settings = withGrayscaleProfile(scaleDevelopSettings(l.lightroom, p.intensity));
+        const chosen = [p.look && "look", p.estilo && "estilo", p.produto && "produto"].filter(Boolean);
+        if (chosen.length !== 1) throw Object.assign(new Error("Give exactly one of look, estilo or produto."), { code: "INVALID_PARAMS" });
+        const l = p.look ? referenceLook(p.look) : p.estilo ? styleLook(p.estilo) : productPreset(p.produto as string);
+        const label = p.look ? `look ${p.look}` : p.estilo ? `estilo ${p.estilo}` : `produto ${p.produto}`;
+        const intensity = p.intensity ?? (p.look ? 0.7 : 1);
+        const settings = withGrayscaleProfile(scaleDevelopSettings(l.lightroom, intensity));
         const targets = { ids: p.ids, useSelection: p.useSelection };
-        await router.dispatch("lightroom", "lr.develop.snapshot", { ...targets, name: p.snapshotName ?? `Antes do look ${p.look}` }, { undoGroup: "MCP: snapshot before look" });
-        const res = await router.dispatch("lightroom", "lr.develop.apply", { ...targets, settings, historyName: `MCP: look ${p.look} ${Math.round(p.intensity * 100)}%` }, { undoGroup: "MCP: look", timeoutMs: 300000 });
-        return formatSuccessResponse({ look: p.look, description: l.description, intensity: p.intensity, settings, result: res.data });
+        await router.dispatch("lightroom", "lr.develop.snapshot", { ...targets, name: p.snapshotName ?? `Antes do ${label}` }, { undoGroup: "MCP: snapshot before look" });
+        const res = await router.dispatch("lightroom", "lr.develop.apply", { ...targets, settings, historyName: `MCP: ${label} ${Math.round(intensity * 100)}%` }, { undoGroup: "MCP: look", timeoutMs: 300000 });
+        return formatSuccessResponse({ applied: label, description: l.description, intensity, settings, result: res.data });
       } catch (err) {
         return formatErrorResponse(err);
       }

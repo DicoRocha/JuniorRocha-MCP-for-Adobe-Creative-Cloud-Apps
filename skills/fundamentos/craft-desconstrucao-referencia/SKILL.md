@@ -1,6 +1,12 @@
 ---
 name: craft-desconstrucao-referencia
 description: (beta) Refazer uma arte a partir de uma referência (gerada por IA ou da internet) — desmontar em camadas, decidir o que gerar por IA ou fotografar (separado, sem fundo, sem efeitos embutidos) e o que construir no Photoshop ou Illustrator, gerar os assets, montar o PSD na ordem certa e fazer variações e outros formatos. Use quando a pessoa mostrar uma arte e pedir algo igual, parecido ou uma variação.
+entrega: "Plano para refazer uma referência em camadas editáveis"
+pecas: "arte a partir de referência"
+fornecer: "obrigatório: a imagem de referência"
+exemplos: "Refaz essa arte que vi no Pinterest | Transforma essa imagem de IA em PSD editável"
+vizinhas: "plan-moodboard (várias referências); prompt-imagem (gerar partes)"
+depois: "foto-recorte-e-composicao"
 ---
 
 # craft-desconstrucao-referencia — da referência ao PSD (beta)
@@ -177,6 +183,25 @@ Conteúdo do post sem reduzir, **centrado na área segura** (250–1520 px).
 Story 9:16 a partir de foto: `resizeCanvas` no centro, fundo em `cover`, aumente o sujeito a partir da
 cabeça até ele passar da borda de baixo (sem base de sofá, tapete ou pés cortados à vista), títulos abaixo de
 250 px do topo, cartões terminando acima de 1520 px; texto legal pequeno ganha sombra quando cai sobre a foto.
+
+## 4b. Referência de vídeo → modelo editável (.mogrt)
+
+Quando a referência é um vídeo (abertura, lower third, chamada, legenda animada) e a pessoa quer o mesmo tipo
+de gráfico para reusar no Premiere. O resultado é um modelo com o kit da pessoa, não uma cópia da marca de
+outra pessoa: logo, fonte proprietária e cores de marca da referência ficam de fora.
+
+1. **Planos e ritmo:** importe a referência numa sequência de estudo e rode `pr_scene_edit_detection`. A lista
+   de cortes dá a duração média de plano (o ritmo) e onde os gráficos entram.
+2. **Gráficos:** exporte quadros (`pr_export_frame_or_sequence`) na entrada, no meio e na saída de cada
+   gráfico. Anote posição e tamanho em proporção do quadro, peso e caixa do texto, cor medida, quantos
+   quadros dura a entrada e a saída.
+3. **Construir no After Effects:** comp no tamanho do destino (9:16 ou 16:9), texto editável, um controle
+   "Tamanho (%)" e cores em controles, como os modelos de `ae_build_graphics_templates`. Fonte e cores do
+   kit da pessoa (`estilos.json` quando não houver kit).
+4. **Exportar:** `ae_export_mogrt` com as propriedades que a pessoa vai mexer; para controle acima de 100
+   use `range` (o Premiere trava no intervalo da interface do After, 0 a 100).
+5. **Testar sobre vídeo real** da pessoa: `pr_insert_mogrt`, quadros nas três fases do gráfico, e o portão
+   de `qa-revisao-video` (leitura no celular, área segura, contraste sobre a imagem).
 
 ## 5. Download dos assets gerados
 

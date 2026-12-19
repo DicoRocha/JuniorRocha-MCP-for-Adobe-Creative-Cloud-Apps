@@ -1,6 +1,12 @@
 ---
 name: motion-estilos
 description: Criar e aplicar uma biblioteca de estilos de motion nomeados (fichas com paleta, traço, forma, movimento, ritmo e som) para que todas as animações de uma marca pareçam da mesma família. Use ao começar motion de uma marca nova, ao padronizar um canal ou quando pedirem "um estilo", "um look" ou "vinheta no mesmo estilo".
+entrega: "Ficha de estilo de motion nomeada e aplicada nas peças da marca"
+pecas: "biblioteca de looks de motion"
+fornecer: "obrigatório: kit de marca; opcional: referências"
+exemplos: "Cria um estilo de animação para a marca | Faz a vinheta no mesmo estilo"
+vizinhas: "motion-direcao-de-arte (movimento de uma peça)"
+depois: "motion-graficos-de-video; motion-logo-e-vinheta"
 ---
 
 # motion-estilos — um look com nome, regras e números
@@ -44,6 +50,26 @@ Uma marca usa 1 estilo principal + 1 de apoio.
 - Mesmo easing e mesma distância de entrada em todas (`ae_audit_motion` para chaves lineares).
 - Se uma peça precisa de exceção, a exceção entra na ficha ou a peça muda.
 
+## 4b. As 10 famílias de motion (fichas de partida)
+
+Escolha a família pelo pedido e copie a ficha para `03_motion/estilos/`, trocando as cores e fontes pelas do kit.
+Os números são o ponto de partida; a ficha da marca manda. Texto próprio, sem imitar estilos de marcas reais.
+
+| Família | Look | Movimento (números) | Receita / ferramenta |
+|---|---|---|---|
+| Tipografia cinética | tipo grande, 1 destaque, fundo liso | letras em cascata 1,3 s; pop 0→112→100 %; easing 80 % | `ae_recipe_kinetic_type` (flip, slot, pushIn, echo), `ae_pop_words` |
+| Papel e artesanal | textura de papel, sombras curtas, cores terrosas | 12 fps segurados, tremor 2 px, contorno fervendo | `ae_recipe_stop_motion`, `ae_paper_transition` |
+| Explainer | ícones chapados, 2–3 cores, cantos 24 px | entradas de baixo 40 px em 0,5 s; stagger 3 quadros | `ae_recipe_chart`, `ae_create_counter`, `motion-graficos-de-video` |
+| Produto | fundo limpo ou escuro premium, reflexo, luz | giro lento 8–12 s por volta; zoom 100→108 % | `ae_create_logo_reveal`, `ae_camera_transition`, cena 3D (fase 5) |
+| Logo e vinheta | 1 gesto só, final parado ≥ 1 s | revelar em 1,2–2 s; respiro 0,4 s | `ae_create_logo_reveal`, `motion-logo-e-vinheta` |
+| Varejo e oferta | contraste alto, amarelo/vermelho, preço grande | pulso 1×/s, cortes secos, nada abaixo de 0,3 s | `ae_recipe_sale_countdown`, `ae_create_counter` |
+| Partículas e clima | partículas sobre foto ou cor | poeira/bokeh lentos, faísca rápida, pré-rolagem 4 s | `ae_recipe_particles` |
+| Transições | o corte é o movimento | 8–14 quadros, desfoque de movimento ligado | `ae_create_transition`, `motion-transicoes` |
+| Editorial | grid, serifa grande, fotos sangradas | fade 0,4 s, Ken Burns 1,15×, nada de bounce | `ae_recipe_ken_burns`, `ae_create_title_card` |
+| Isométrico e mapas | 30°, cores planas, rotas tracejadas | linha desenha em 4–6 s, pinos aparecem ao chegar | `ae_recipe_map_journey`, `ai_recipe_isometric` (arte) |
+
+Duas famílias por marca no máximo (principal + apoio). Gráficos por cima de fala seguem `video-graficos-pela-fala`.
+
 ## 5. Portão de saída
 
 ```
@@ -51,6 +77,7 @@ Uma marca usa 1 estilo principal + 1 de apoio.
 [ ] No máximo 1 estilo principal + 1 de apoio por marca
 [ ] Receitas/templates gerados com o kit e a ficha
 [ ] 3 peças comparadas lado a lado: mesma família
+[ ] Família escolhida entre as 10 (ou exceção justificada na ficha)
 [ ] Ficha salva em 03_motion/estilos/
 ```
 

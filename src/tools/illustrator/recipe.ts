@@ -48,7 +48,7 @@ export function registerIllustratorRecipe(server: McpServer, router: BridgeRoute
       name: z.string().optional().describe("Base file name, e.g. 'levatio' (slugged; default: document name)."),
       artboardIndex: z.number().int().min(0).optional().default(0).describe("Artboard of the approved full-colour logo."),
       symbolArtboardIndex: z.number().int().min(0).optional(),
-      kitPath: z.string().optional(),
+      kitPath: z.string().optional().describe("00_briefing/kit-de-marca.json, or 'estilo:<id>' for a style family of skills/_shared/estilos.json."),
       colors: z.object({ fundo: z.string(), superficie: z.string(), texto: z.string(), textoSecundario: z.string(), destaque: z.string() }).partial().optional(),
       fonts: z.object({ titulo: z.string(), corpo: z.string(), rotulo: z.string() }).partial().optional(),
       squareBackground: z.string().optional().describe("'#RRGGBB' behind avatar/favicon (default: kit destaque if dark enough, else fundo)."),

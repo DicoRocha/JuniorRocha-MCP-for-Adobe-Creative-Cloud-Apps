@@ -1,6 +1,12 @@
 ---
 name: plan-anuncios
 description: Planejar um lote de anúncios para teste — ângulos × ganchos × formatos, hipótese de cada variação, nomenclatura e a planilha que alimenta a produção em lote (ps_batch_variants / vídeo). Use quando pedirem "anúncios para Meta/TikTok/Google", "criativos para testar" ou várias variações de uma oferta.
+entrega: "Lote de anúncios planejado em ângulos, ganchos e formatos, com a planilha de produção"
+pecas: "anúncios para teste"
+fornecer: "obrigatório: produto e oferta; opcional: dados de campanhas anteriores"
+exemplos: "Planeja 12 anúncios para Meta | Quais ângulos testar?"
+vizinhas: "plan-copy (textos); ads-estatico (produzir)"
+depois: "ads-estatico; roteiro-anuncio-video"
 ---
 
 # plan-anuncios — matriz de teste

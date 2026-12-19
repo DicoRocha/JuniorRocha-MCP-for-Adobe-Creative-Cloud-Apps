@@ -1613,12 +1613,69 @@ function __aiProduction(action, params) {
   return undefined;
 }
 
+/** Plain black (K 95+ with little CMY, gray 95+, RGB 0,0,0): what overprints in a classic black trap. */
+/** False for items that are not part of the art: hidden, guides, or on a hidden or non-printing layer
+ * (style guide, icon grid) or on the crop-marks layer. Token, text and contrast checks skip them. */
+function __aiOnWorkLayer(it) {
+  try {
+    if (it.hidden) return false;
+    if (it.typename === "PathItem" && it.guides) return false;
+  } catch (_eW) {}
+  var L = null;
+  try {
+    L = it.layer;
+  } catch (_eL) {
+    return true;
+  }
+  while (L && L.typename === "Layer") {
+    if (!L.printable || !L.visible || String(L.name) === "Marcas de corte") return false;
+    L = L.parent;
+  }
+  return true;
+}
+
+function __aiIsBlack(c) {
+  if (!c) return false;
+  var t = c.typename;
+  if (t === "CMYKColor") return c.black >= 95 && c.cyan + c.magenta + c.yellow <= 10;
+  if (t === "GrayColor") return c.gray >= 95;
+  if (t === "RGBColor") return c.red < 3 && c.green < 3 && c.blue < 3;
+  if (t === "SpotColor") {
+    try {
+      return __aiIsBlack(c.spot.color) && /black|preto/i.test(String(c.spot.name));
+    } catch (_e) {
+      return false;
+    }
+  }
+  return false;
+}
+
 function __aiDispatch(action, params, _options) {
   var __prod = __aiProduction(action, params || {});
   if (__prod !== undefined) return __prod;
 
   if (action === "adobe.ping") {
     return { pong: true, app: "illustrator", version: String(app.version), documents: app.documents.length };
+  }
+  if (action === "adobe.history") {
+    // jradb_history: list / undo / redo / revertTo on the app's own history (sent without an undo wrapper).
+    var hOp = params.operation || "list";
+    var hSteps = Math.max(1, Math.min(50, Number(params.steps) || 1));
+    if (app.documents.length === 0) __mcpFail("NO_DOCUMENT", "No open Illustrator document.");
+    if (hOp === "list" || hOp === "revertTo") {
+      __mcpFail("UNSUPPORTED", "Illustrator's scripting has no history list. Use operation 'undo' or 'redo' with steps.");
+    }
+    var hDone = 0;
+    for (var hi = 0; hi < hSteps; hi++) {
+      try {
+        if (hOp === "undo") app.undo();
+        else app.redo();
+        hDone++;
+      } catch (_eH) {
+        break;
+      }
+    }
+    return { app: "illustrator", document: app.activeDocument.name, operation: hOp, steps: hDone, requested: hSteps };
   }
   if (action === "adobe.checkpoint") {
     if (app.documents.length === 0) throw new Error("No open Illustrator document to checkpoint.");
@@ -1939,6 +1996,10 @@ function __aiDispatch(action, params, _options) {
     if (op === "close") {
       var docClose = __aiRequireDoc();
       var closedName = docClose.name;
+      // never throw away work silently: unsaved changes need saveChanges or discardChanges
+      if (!params.saveChanges && params.discardChanges !== true && docClose.saved === false) {
+        __mcpFail("UNSAVED_CHANGES", "'" + closedName + "' has unsaved changes. Pass saveChanges: true to save, or discardChanges: true to close without saving.");
+      }
       docClose.close(params.saveChanges ? SaveOptions.SAVECHANGES : SaveOptions.DONOTSAVECHANGES);
       return { operation: "close", closedName: closedName };
     }
@@ -2679,6 +2740,670 @@ function __aiDispatch(action, params, _options) {
       else style.applyTo(itemsS[si]);
     }
     return { operation: opS, styleName: params.styleName, count: itemsS.length };
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Fase 3 (18/12/2026): brand delivery and prepress checks — tokens, style guide, contrast, placeholder text,
+  // logo stress test, crop marks, symbols, SVG import, relink/embed, colour ramps.
+  // ---------------------------------------------------------------------------------------------------------------
+  if (action === "ai.tokens.extract") {
+    var docT = __aiRequireDoc();
+    var abT = typeof params.artboardIndex === "number" ? __aiArtboardRect(docT, params.artboardIndex) : null;
+    var colors = {}, fonts = {}, sizes = {}, radii = {};
+    var addColor = function (hex, role, weight) {
+      if (!hex) return;
+      var k = hex + "|" + role;
+      if (!colors[k]) colors[k] = { hex: hex, role: role, uses: 0, weight: 0 };
+      colors[k].uses++;
+      colors[k].weight += weight;
+    };
+    var nItems = Math.min(docT.pageItems.length, params.maxItems || 5000);
+    for (var ti = 0; ti < nItems; ti++) {
+      var it = docT.pageItems[ti];
+      try {
+        if (!__aiOnWorkLayer(it)) continue;
+        if (abT && !__aiIntersects(it.visibleBounds, abT)) continue;
+        if (it.typename === "PathItem") {
+          var area = Math.abs(it.area || 0);
+          if (it.filled && !it.clipping) addColor(__aiColorHex(it.fillColor), "fill", area);
+          if (it.stroked) addColor(__aiColorHex(it.strokeColor), "stroke", it.strokeWidth * (it.length || 0));
+        } else if (it.typename === "TextFrame") {
+          var runs = __aiFontRuns(it, 20);
+          for (var ri = 0; ri < runs.length; ri++) {
+            var ru = runs[ri];
+            var fk = ru.postScriptName;
+            if (!fonts[fk]) fonts[fk] = { postScriptName: ru.postScriptName, family: ru.fontFamily, style: ru.fontStyle, chars: 0, sizes: {} };
+            fonts[fk].chars += ru.length;
+            fonts[fk].sizes[String(Math.round(ru.size * 10) / 10)] = true;
+            var sk = String(Math.round(ru.size * 10) / 10);
+            sizes[sk] = (sizes[sk] || 0) + ru.length;
+            if (ru.fill) addColor(ru.fill, "text", ru.length * ru.size * ru.size * 0.5);
+          }
+        }
+      } catch (_eTk) {}
+    }
+    var outC = [], outF = [], outS = [];
+    for (var ck in colors) if (colors.hasOwnProperty(ck)) outC.push(colors[ck]);
+    for (var fk2 in fonts) if (fonts.hasOwnProperty(fk2)) {
+      var fs = [];
+      for (var sz in fonts[fk2].sizes) if (fonts[fk2].sizes.hasOwnProperty(sz)) fs.push(Number(sz));
+      fs.sort(function (a, b) { return a - b; });
+      fonts[fk2].sizes = fs;
+      outF.push(fonts[fk2]);
+    }
+    for (var sk2 in sizes) if (sizes.hasOwnProperty(sk2)) outS.push({ size: Number(sk2), chars: sizes[sk2] });
+    var sws = [];
+    for (var sw2 = 0; sw2 < docT.swatches.length; sw2++) {
+      var swc = docT.swatches[sw2];
+      var nm = String(swc.name);
+      if (/^\[(None|Registration|Nenhum|Registro)\]$/i.test(nm)) continue;
+      var d = __aiDescribeColor(swc.color);
+      if (!d || d.type === "none" || d.type === "pattern" || d.type === "gradient") continue;
+      sws.push({ name: nm, hex: d.hex || d.hexApprox || (d.base && (d.base.hex || d.base.hexApprox)) || null, cmyk: d.cmyk || null, spot: d.type === "spot" });
+    }
+    var abs = [];
+    for (var ab = 0; ab < docT.artboards.length; ab++) {
+      var r0 = docT.artboards[ab].artboardRect;
+      abs.push({ name: String(docT.artboards[ab].name), width: Math.round(r0[2] - r0[0]), height: Math.round(r0[1] - r0[3]) });
+    }
+    return { document: docT.name, colorSpace: __aiEnumName(docT.documentColorSpace), colors: outC, fonts: outF, fontSizes: outS, swatches: sws, artboards: abs, itemsScanned: nItems };
+  }
+
+  if (action === "ai.styleGuide.draw") {
+    var docS = __aiRequireDoc();
+    var lname = params.layerName || "Guia de estilo (nao imprime)";
+    var L;
+    try {
+      L = docS.layers.getByName(lname);
+      L.locked = false;
+      L.visible = true;
+      while (L.pageItems.length) L.pageItems[0].remove();
+    } catch (_eGl) {
+      L = docS.layers.add();
+      L.name = lname;
+    }
+    L.printable = false;
+    var abR = __aiArtboardRect(docS, params.artboardIndex || 0);
+    var gap = 40;
+    var x0 = abR[2] + gap * 2, y = abR[1];
+    var black = __aiPkgBlack(docS);
+    var grey = __aiParseColor("#777777");
+    __aiPkgText(L, x0, y, "CORES", 14, black, params.labelFont);
+    y -= 28;
+    var chip = 56;
+    var cols = params.colors || [];
+    for (var ci = 0; ci < cols.length; ci++) {
+      var cx = x0 + (ci % 4) * (chip + 70);
+      var cy = y - Math.floor(ci / 4) * (chip + 46);
+      __aiPkgRect(L, [cx, cy, cx + chip, cy - chip], __aiParseColor(cols[ci].hex));
+      var stroke = L.pathItems.rectangle(cy, cx, chip, chip);
+      stroke.filled = false;
+      stroke.stroked = true;
+      stroke.strokeWidth = 0.5;
+      stroke.strokeColor = grey;
+      __aiPkgText(L, cx, cy - chip - 6, cols[ci].hex + (cols[ci].name ? "\r" + cols[ci].name : ""), 8, black, params.labelFont);
+    }
+    y -= Math.ceil(cols.length / 4) * (chip + 46) + 30;
+    __aiPkgText(L, x0, y, "TIPOS", 14, black, params.labelFont);
+    y -= 30;
+    var fts = params.fonts || [];
+    for (var fi = 0; fi < fts.length; fi++) {
+      var sample = __aiPkgText(L, x0, y, (fts[fi].sample || "Aa Bb Cc 0123") , fts[fi].previewSize || 28, black, fts[fi].postScriptName);
+      var sh = sample.height;
+      __aiPkgText(L, x0, y - sh - 4, fts[fi].postScriptName + (fts[fi].sizes ? "  \u00B7  " + fts[fi].sizes.join(" / ") + " pt" : ""), 8, grey, params.labelFont);
+      y -= sh + 30;
+    }
+    if (params.margins) {
+      var m = params.margins;
+      var g = L.pathItems.rectangle(abR[1] - m, abR[0] + m, abR[2] - abR[0] - 2 * m, abR[1] - abR[3] - 2 * m);
+      g.filled = false;
+      g.stroked = true;
+      g.strokeWidth = 0.5;
+      g.strokeDashes = [4, 3];
+      g.strokeColor = __aiParseColor("#00A3FF");
+      __aiPkgText(L, x0, y, "MARGEM " + m + " pt", 10, black, params.labelFont);
+    }
+    return { layer: L.name, printable: false, items: L.pageItems.length, at: [x0, abR[1]] };
+  }
+
+  if (action === "ai.text.check") {
+    var docC = __aiRequireDoc();
+    var pats = params.patterns || [];
+    var res = [], words = {};
+    for (var tf = 0; tf < docC.textFrames.length; tf++) {
+      var frame = docC.textFrames[tf];
+      if (!__aiOnWorkLayer(frame)) continue;
+      var txt = "";
+      try {
+        txt = String(frame.contents);
+      } catch (_eTx) {
+        continue;
+      }
+      for (var pi = 0; pi < pats.length; pi++) {
+        var re = new RegExp(pats[pi], "i");
+        var mm = txt.match(re);
+        if (mm) res.push({ frame: tf, name: String(frame.name || ""), layer: String(frame.layer.name), match: mm[0], text: txt.substr(0, 80), overflow: __aiTextOverflows(frame) });
+      }
+      var ws = txt.split(/[^A-Za-z0-9\u00C0-\u017F\-]+/);
+      for (var wi = 0; wi < ws.length; wi++) {
+        if (ws[wi].length < 3) continue;
+        if (!words[ws[wi]]) words[ws[wi]] = 0;
+        words[ws[wi]]++;
+      }
+    }
+    var over = [];
+    for (var to = 0; to < docC.textFrames.length; to++) {
+      try {
+        if (__aiOnWorkLayer(docC.textFrames[to]) && __aiTextOverflows(docC.textFrames[to])) over.push({ frame: to, text: String(docC.textFrames[to].contents).substr(0, 60) });
+      } catch (_eOv) {}
+    }
+    return { frames: docC.textFrames.length, placeholders: res, overflow: over, words: words };
+  }
+
+  if (action === "ai.contrast.pairs") {
+    // text frames with their colour and the colour of the topmost filled shape under their centre (else the artboard: white)
+    var docK = __aiRequireDoc();
+    var out = [];
+    var paths = [];
+    for (var pp = 0; pp < docK.pathItems.length && pp < 4000; pp++) {
+      var pth = docK.pathItems[pp];
+      try {
+        if (pth.filled && !pth.clipping && !pth.guides && !__aiIsInHiddenOrLocked(pth) && __aiOnWorkLayer(pth)) paths.push(pth);
+      } catch (_eP) {}
+    }
+    for (var kt = 0; kt < docK.textFrames.length; kt++) {
+      var tfk = docK.textFrames[kt];
+      if (!__aiOnWorkLayer(tfk)) continue;
+      try {
+        var runsK = __aiFontRuns(tfk, 1);
+        if (!runsK.length || !runsK[0].fill) continue;
+        var vb = tfk.visibleBounds;
+        var cxk = (vb[0] + vb[2]) / 2, cyk = (vb[1] + vb[3]) / 2;
+        var bg = null, bgName = "prancheta (branco)";
+        // pathItems are in stacking order from the top: the first that contains the centre is the closest under the text
+        for (var bi = 0; bi < paths.length; bi++) {
+          var pb = paths[bi].geometricBounds;
+          if (cxk >= pb[0] && cxk <= pb[2] && cyk <= pb[1] && cyk >= pb[3]) {
+            var hx = __aiColorHex(paths[bi].fillColor);
+            if (hx) {
+              bg = hx;
+              bgName = String(paths[bi].name || paths[bi].layer.name);
+              break;
+            }
+          }
+        }
+        out.push({ frame: kt, text: String(tfk.contents).substr(0, 50), fg: runsK[0].fill, bg: bg || "#FFFFFF", bgFrom: bgName, size: runsK[0].size, font: runsK[0].postScriptName });
+      } catch (_eK) {}
+    }
+    return { pairs: out };
+  }
+
+  if (action === "ai.logo.stress") {
+    var src = __aiRequireDoc();
+    var abL = __aiArtboardRect(src, params.artboardIndex || 0);
+    var itemsL = params.useSelection && src.selection && src.selection.length ? src.selection : __aiTopLevelIn(src, abL);
+    if (!itemsL.length) __mcpFail("NOTHING_FOUND", "No logo art on the artboard (or selection).");
+    var heights = params.heights || [16, 32, 64];
+    var pad = 24, colW = 0;
+    for (var hh = 0; hh < heights.length; hh++) colW = Math.max(colW, heights[hh] * 4);
+    var rows = [{ name: "original", bg: null, ink: null }, { name: "uma cor", bg: null, ink: "#000000" }, { name: "invertido", bg: "#000000", ink: "#FFFFFF" }];
+    var W = pad + heights.length * (colW + pad) + 120, H = pad + rows.length * (heights[heights.length - 1] + pad * 2) + 40;
+    var D = app.documents.add(DocumentColorSpace.RGB, W, H);
+    try {
+      var LL = D.layers[0];
+      var groupSrc = [];
+      for (var gi2 = 0; gi2 < itemsL.length; gi2++) groupSrc.push(itemsL[gi2].duplicate(LL, ElementPlacement.PLACEATEND));
+      var G = LL.groupItems.add();
+      for (var gm = 0; gm < groupSrc.length; gm++) groupSrc[gm].move(G, ElementPlacement.PLACEATEND);
+      var ry = H - pad;
+      var cells = [];
+      for (var rw = 0; rw < rows.length; rw++) {
+        var rowH = heights[heights.length - 1] + pad * 2;
+        if (rows[rw].bg) __aiPkgRect(LL, [0, ry, W, ry - rowH], __aiParseColor(rows[rw].bg));
+        __aiPkgText(LL, 8, ry - 6, rows[rw].name, 9, __aiParseColor(rows[rw].bg ? "#FFFFFF" : "#555555"));
+        for (var hc = 0; hc < heights.length; hc++) {
+          var c2 = G.duplicate(LL, ElementPlacement.PLACEATBEGINNING);
+          var k = heights[hc] / Math.max(1, c2.height);
+          c2.resize(k * 100, k * 100, true, true, true, true, k * 100);
+          if (rows[rw].ink) __aiPkgRecolor(c2, __aiParseColor(rows[rw].ink), {});
+          c2.left = 120 + hc * (colW + pad);
+          c2.top = ry - pad - (heights[heights.length - 1] - heights[hc]) / 2;
+          cells.push({ row: rows[rw].name, height: heights[hc], width: Math.round(c2.width * 10) / 10 });
+        }
+        ry -= rowH;
+      }
+      G.remove();
+      var outF = null, outBig = null;
+      if (params.outputPath) {
+        var f1 = new File(String(params.outputPath).replace(/(\.png)?$/i, ".png"));
+        var o1 = new ExportOptionsPNG24();
+        o1.antiAliasing = true;
+        o1.transparency = false;
+        o1.artBoardClipping = true;
+        D.exportFile(f1, ExportType.PNG24, o1);
+        outF = f1.fsName;
+        var f2 = new File(String(params.outputPath).replace(/(\.png)?$/i, "_4x.png"));
+        o1.horizontalScale = 400;
+        o1.verticalScale = 400;
+        D.exportFile(f2, ExportType.PNG24, o1);
+        outBig = f2.fsName;
+      }
+      var nameD = D.name;
+      if (params.closeAfter !== false && params.outputPath) {
+        D.close(SaveOptions.DONOTSAVECHANGES);
+        nameD = null;
+      }
+      return { document: nameD, file: outF, file4x: outBig, cells: cells, note: "Look at the 1x file at 100 %: details that vanish at 16 px need a simplified mark." };
+    } catch (eL) {
+      try {
+        D.close(SaveOptions.DONOTSAVECHANGES);
+      } catch (_eDl) {}
+      throw eL;
+    }
+  }
+
+  if (action === "ai.prepress") {
+    var docP = __aiRequireDoc();
+    var opP = params.operation;
+    if (opP === "cropMarks") {
+      var made = [];
+      var abList = typeof params.artboardIndex === "number" ? [params.artboardIndex] : [];
+      if (!abList.length) for (var a2 = 0; a2 < docP.artboards.length; a2++) abList.push(a2);
+      var Lc;
+      try {
+        Lc = docP.layers.getByName("Marcas de corte");
+      } catch (_eLc) {
+        Lc = docP.layers.add();
+        Lc.name = "Marcas de corte";
+      }
+      var len = params.length || 18, off = params.offset || 9, sw = params.strokeWidth || 0.25;
+      var regColor;
+      try {
+        regColor = docP.swatches[1].color; // [Registration] is the 2nd default swatch in new documents
+        if (String(docP.swatches[1].name).indexOf("Regist") < 0) regColor = __aiPkgBlack(docP);
+      } catch (_eReg) {
+        regColor = __aiPkgBlack(docP);
+      }
+      for (var ai2 = 0; ai2 < abList.length; ai2++) {
+        var rc = __aiArtboardRect(docP, abList[ai2]);
+        var corners = [[rc[0], rc[1], -1, 1], [rc[2], rc[1], 1, 1], [rc[0], rc[3], -1, -1], [rc[2], rc[3], 1, -1]];
+        for (var cc = 0; cc < corners.length; cc++) {
+          var X = corners[cc][0], Y = corners[cc][1], dx = corners[cc][2], dy = corners[cc][3];
+          var h1 = Lc.pathItems.add();
+          h1.setEntirePath([[X + dx * off, Y], [X + dx * (off + len), Y]]);
+          var v1 = Lc.pathItems.add();
+          v1.setEntirePath([[X, Y + dy * off], [X, Y + dy * (off + len)]]);
+          var pr = [h1, v1];
+          for (var q = 0; q < 2; q++) {
+            pr[q].filled = false;
+            pr[q].stroked = true;
+            pr[q].strokeWidth = sw;
+            pr[q].strokeColor = regColor;
+            made.push(1);
+          }
+        }
+      }
+      return { operation: "cropMarks", layer: Lc.name, marks: made.length, artboards: abList, note: "Marks sit outside the artboard: export the PDF with bleed/slug or 'Use Document Bleed' so they print." };
+    }
+    if (opP === "overprintBlack") {
+      // trap the classic way: small black text and thin black strokes overprint, so no white gap shows on misregistration
+      var nOp = 0;
+      for (var ob = 0; ob < docP.pathItems.length; ob++) {
+        var po = docP.pathItems[ob];
+        try {
+          if (po.filled && __aiIsBlack(po.fillColor) && params.fills !== false) {
+            po.fillOverprint = true;
+            nOp++;
+          }
+          if (po.stroked && __aiIsBlack(po.strokeColor)) {
+            po.strokeOverprint = true;
+            nOp++;
+          }
+        } catch (_eOp) {}
+      }
+      for (var ot = 0; ot < docP.textFrames.length; ot++) {
+        try {
+          var ca = docP.textFrames[ot].textRange.characterAttributes;
+          if (__aiIsBlack(ca.fillColor)) {
+            ca.overprintFill = true;
+            nOp++;
+          }
+        } catch (_eOt) {}
+      }
+      return { operation: "overprintBlack", set: nOp, note: "Check with View > Overprint Preview; rich black areas should not overprint." };
+    }
+    __mcpFail("INVALID_PARAMS", "Unknown prepress operation '" + opP + "'.");
+  }
+
+  if (action === "ai.symbols") {
+    var docY = __aiRequireDoc();
+    var opY = params.operation || "list";
+    if (opY === "list") {
+      var syms = [];
+      for (var si = 0; si < docY.symbols.length; si++) {
+        var used = 0;
+        for (var su = 0; su < docY.symbolItems.length; su++) if (docY.symbolItems[su].symbol.name === docY.symbols[si].name) used++;
+        syms.push({ name: String(docY.symbols[si].name), instances: used });
+      }
+      return { symbols: syms };
+    }
+    if (opY === "place") {
+      var sy = docY.symbols.getByName(params.symbol);
+      var inst = docY.activeLayer.symbolItems.add(sy);
+      if (typeof params.scale === "number") inst.resize(params.scale, params.scale);
+      // x/y: artboard points from its top-left corner, Y down (same as ai_recipe_chart)
+      var abY = __aiArtboardRect(docY, docY.artboards.getActiveArtboardIndex());
+      if (typeof params.x === "number") inst.left = abY[0] + params.x;
+      if (typeof params.y === "number") inst.top = abY[1] - params.y;
+      return { placed: String(sy.name), bounds: inst.geometricBounds };
+    }
+    if (opY === "replace") {
+      var to2 = docY.symbols.getByName(params.replacement);
+      var nR = 0;
+      for (var sr = 0; sr < docY.symbolItems.length; sr++) {
+        var siR = docY.symbolItems[sr];
+        if (params.symbol && String(siR.symbol.name) !== String(params.symbol)) continue;
+        siR.symbol = to2;
+        nR++;
+      }
+      return { replaced: nR, replacement: String(to2.name) };
+    }
+    if (opY === "create") {
+      var selY = docY.selection;
+      if (!selY || !selY.length) __mcpFail("NOTHING_SELECTED", "Select the art to turn into a symbol.");
+      var art = selY.length === 1 ? selY[0] : null;
+      if (!art) {
+        var gY = docY.activeLayer.groupItems.add();
+        for (var gy = selY.length - 1; gy >= 0; gy--) selY[gy].move(gY, ElementPlacement.PLACEATBEGINNING);
+        art = gY;
+      }
+      var ns = docY.symbols.add(art);
+      if (params.name) ns.name = params.name;
+      return { created: String(ns.name) };
+    }
+    if (opY === "expand") {
+      var nE = 0;
+      for (var se = docY.symbolItems.length - 1; se >= 0; se--) {
+        if (params.symbol && String(docY.symbolItems[se].symbol.name) !== String(params.symbol)) continue;
+        docY.symbolItems[se].breakLink();
+        nE++;
+      }
+      return { expanded: nE };
+    }
+    __mcpFail("INVALID_PARAMS", "Unknown symbols operation '" + opY + "'.");
+  }
+
+  if (action === "ai.links") {
+    var docZ = __aiRequireDoc();
+    var opZ = params.operation || "list";
+    var listZ = [];
+    for (var zi = docZ.placedItems.length - 1; zi >= 0; zi--) {
+      var plc = docZ.placedItems[zi];
+      var fpath = null, missing = false;
+      try {
+        fpath = plc.file.fsName;
+        missing = !plc.file.exists;
+      } catch (_eFile) {
+        missing = true;
+      }
+      var entry = { index: zi, name: String(plc.name || ""), file: fpath, missing: missing };
+      if (opZ === "relink" && (params.all || (params.from && fpath && fpath.toLowerCase().indexOf(String(params.from).toLowerCase()) >= 0) || (params.missingOnly && missing))) {
+        var target = params.to;
+        if (params.folder && fpath) target = params.folder + "/" + String(fpath).replace(/^.*[\\\/]/, "");
+        else if (params.folder && !fpath) target = null;
+        if (target) {
+          var nf = new File(target);
+          if (nf.exists) {
+            plc.relink(nf);
+            entry.relinkedTo = nf.fsName;
+          } else entry.error = "not found: " + target;
+        }
+      }
+      if (opZ === "embed" && (!params.from || (fpath && fpath.toLowerCase().indexOf(String(params.from).toLowerCase()) >= 0))) {
+        plc.embed();
+        entry.embedded = true;
+      }
+      listZ.push(entry);
+    }
+    return { operation: opZ, links: listZ };
+  }
+
+  if (action === "ai.importSvg") {
+    var docV = __aiRequireDoc();
+    var fv = new File(params.filePath);
+    if (!fv.exists) __mcpFail("FILE_NOT_FOUND", "File not found: " + params.filePath);
+    var gv = docV.activeLayer.groupItems.createFromFile(fv);
+    if (typeof params.width === "number") {
+      var kv = params.width / gv.width;
+      gv.resize(kv * 100, kv * 100, true, true, true, true, kv * 100);
+    }
+    // x/y: artboard points from its top-left corner, Y down (same as ai_recipe_chart)
+    var abV = __aiArtboardRect(docV, docV.artboards.getActiveArtboardIndex());
+    if (typeof params.x === "number") gv.left = abV[0] + params.x;
+    if (typeof params.y === "number") gv.top = abV[1] - params.y;
+    if (params.name) gv.name = params.name;
+    return { imported: true, editable: gv.typename === "GroupItem", pathItems: gv.pathItems.length, bounds: gv.geometricBounds };
+  }
+
+  if (action === "ai.recipe.isometric") {
+    var docI = __aiRequireDoc();
+    var selI = docI.selection;
+    if (!selI || !selI.length) __mcpFail("NOTHING_SELECTED", "Select the flat art to put on the isometric face.");
+    var mI = app.getIdentityMatrix();
+    mI.mValueA = params.a;
+    mI.mValueB = params.b;
+    mI.mValueC = params.c;
+    mI.mValueD = params.d;
+    mI.mValueTX = 0;
+    mI.mValueTY = 0;
+    // changeLineWidths is a factor (1 = unchanged), not a percentage: strokes follow the face's average scale.
+    var lwI = Math.sqrt(Math.abs(params.a * params.d - params.b * params.c));
+    for (var ii = 0; ii < selI.length; ii++) selI[ii].transform(mI, true, true, true, true, lwI, Transformation.CENTER);
+    return { transformed: selI.length };
+  }
+
+  if (action === "ai.recipe.chart") {
+    var docH = __aiRequireDoc();
+    var abH = __aiArtboardRect(docH, docH.artboards.getActiveArtboardIndex());
+    var X = params.x + abH[0], TOP = typeof params.y === "number" ? abH[1] - params.y : abH[1] - 40;
+    var W = params.width, H = params.height, data = params.data, n = data.length, max = params.max;
+    var fsz = params.fontSize || 10;
+    var txtC = __aiParseColor(params.textColor);
+    var grp = docH.activeLayer.groupItems.add();
+    grp.name = "Grafico " + params.type;
+    var colorAt = function (i) { return __aiParseColor(params.colors[i % params.colors.length]); };
+    var fmt = function (v) { return (Math.round(v * Math.pow(10, params.decimals)) / Math.pow(10, params.decimals)).toFixed(params.decimals).replace(".", ",") + (params.valueSuffix || ""); };
+    var label = function (s, x, y, align) {
+      var t = grp.textFrames.add();
+      t.contents = String(s);
+      var ca = t.textRange.characterAttributes;
+      ca.size = fsz;
+      ca.fillColor = txtC;
+      if (params.font) {
+        try { ca.textFont = app.textFonts.getByName(params.font); } catch (_eF) {}
+      }
+      var w = t.width;
+      t.left = align === "center" ? x - w / 2 : (align === "right" ? x - w : x);
+      t.top = y;
+      return t;
+    };
+    var rect = function (l, t, w, h, col) {
+      var p = grp.pathItems.rectangle(t, l, w, h);
+      p.stroked = false;
+      p.filled = true;
+      p.fillColor = col;
+      return p;
+    };
+    if (params.type === "bar") {
+      var base = TOP - H + fsz * 2;
+      var plotH = H - fsz * 4;
+      var slot = W / n;
+      for (var bi = 0; bi < n; bi++) {
+        var bh = Math.max(0.5, (data[bi].value / max) * plotH);
+        var bx = X + bi * slot + slot * 0.2;
+        rect(bx, base + bh, slot * 0.6, bh, colorAt(bi)).name = data[bi].label;
+        label(fmt(data[bi].value), bx + slot * 0.3, base + bh + fsz * 1.4, "center");
+        label(data[bi].label, bx + slot * 0.3, base - 4, "center");
+      }
+      var axis = grp.pathItems.add();
+      axis.setEntirePath([[X, base], [X + W, base]]);
+      axis.filled = false;
+      axis.stroked = true;
+      axis.strokeWidth = 0.5;
+      axis.strokeColor = txtC;
+    } else if (params.type === "barH") {
+      var lab = W * 0.28, rowH = H / n;
+      for (var hi = 0; hi < n; hi++) {
+        var bw = Math.max(0.5, (data[hi].value / max) * (W - lab - fsz * 5));
+        var ty = TOP - hi * rowH - rowH * 0.2;
+        rect(X + lab, ty, bw, rowH * 0.6, colorAt(hi)).name = data[hi].label;
+        label(data[hi].label, X + lab - 6, ty - rowH * 0.3 + fsz * 0.4, "right");
+        label(fmt(data[hi].value), X + lab + bw + 4, ty - rowH * 0.3 + fsz * 0.4, "left");
+      }
+    } else if (params.type === "line") {
+      var baseL = TOP - H + fsz * 2, plotL = H - fsz * 4;
+      var step = n > 1 ? W / (n - 1) : 0;
+      var pts = [];
+      for (var li = 0; li < n; li++) pts.push([X + li * step, baseL + (data[li].value / max) * plotL]);
+      var ln = grp.pathItems.add();
+      ln.setEntirePath(pts);
+      ln.filled = false;
+      ln.stroked = true;
+      ln.strokeWidth = 2;
+      ln.strokeColor = colorAt(0);
+      ln.strokeJoin = StrokeJoin.ROUNDENDJOIN;
+      for (var di = 0; di < n; di++) {
+        var dot = grp.pathItems.ellipse(pts[di][1] + 3, pts[di][0] - 3, 6, 6);
+        dot.stroked = false;
+        dot.filled = true;
+        dot.fillColor = colorAt(0);
+        label(fmt(data[di].value), pts[di][0], pts[di][1] + fsz * 1.6, "center");
+        label(data[di].label, pts[di][0], baseL - 4, "center");
+      }
+    } else {
+      var total = 0;
+      for (var ti = 0; ti < n; ti++) total += Math.max(0, data[ti].value);
+      if (total <= 0) __mcpFail("INVALID_PARAMS", "Donut needs positive values.");
+      var R = Math.min(H, W * 0.55) / 2, r = R * 0.6;
+      var cx = X + R, cy = TOP - H / 2;
+      var a0 = 90;
+      for (var si = 0; si < n; si++) {
+        var sweep = (Math.max(0, data[si].value) / total) * 360;
+        var ring = [];
+        var steps = Math.max(2, Math.ceil(sweep / 2));
+        for (var k = 0; k <= steps; k++) {
+          var ang = (a0 - (sweep * k) / steps) * Math.PI / 180;
+          ring.push([cx + R * Math.cos(ang), cy + R * Math.sin(ang)]);
+        }
+        for (var k2 = steps; k2 >= 0; k2--) {
+          var ang2 = (a0 - (sweep * k2) / steps) * Math.PI / 180;
+          ring.push([cx + r * Math.cos(ang2), cy + r * Math.sin(ang2)]);
+        }
+        var seg = grp.pathItems.add();
+        seg.setEntirePath(ring);
+        seg.closed = true;
+        seg.stroked = true;
+        seg.strokeWidth = 1;
+        seg.strokeColor = __aiParseColor("#FFFFFF");
+        seg.filled = true;
+        seg.fillColor = colorAt(si);
+        seg.name = data[si].label;
+        a0 -= sweep;
+        var ly = TOP - 10 - si * (fsz * 2);
+        rect(X + 2 * R + 24, ly, fsz, fsz, colorAt(si));
+        label(data[si].label + "  " + fmt(data[si].value) + " (" + Math.round((data[si].value / total) * 100) + "%)", X + 2 * R + 24 + fsz * 1.6, ly + 1, "left");
+      }
+    }
+    return { group: grp.name, items: grp.pageItems.length, bounds: grp.geometricBounds };
+  }
+
+  if (action === "ai.recipe.iconGrid") {
+    var docG2 = __aiRequireDoc();
+    var abs = params.artboards && params.artboards.length ? params.artboards : [];
+    if (!abs.length) for (var a3 = 0; a3 < docG2.artboards.length; a3++) abs.push(a3);
+    if (params.operation === "grid") {
+      var LG;
+      try {
+        LG = docG2.layers.getByName("Grade de icones (nao imprime)");
+        LG.locked = false;
+        while (LG.pageItems.length) LG.pageItems[0].remove();
+      } catch (_eLg) {
+        LG = docG2.layers.add();
+        LG.name = "Grade de icones (nao imprime)";
+      }
+      LG.printable = false;
+      var cyan = __aiParseColor("#00A3FF");
+      var line = function (p) {
+        p.filled = false;
+        p.stroked = true;
+        p.strokeColor = cyan;
+        p.strokeWidth = 0.1;
+        return p;
+      };
+      for (var g = 0; g < abs.length; g++) {
+        var rc = __aiArtboardRect(docG2, abs[g]);
+        var s = (rc[2] - rc[0]) / params.size;
+        var pad = params.padding * s;
+        var L0 = rc[0], T0 = rc[1], S = rc[2] - rc[0];
+        line(LG.pathItems.rectangle(T0 - pad, L0 + pad, S - 2 * pad, S - 2 * pad));
+        line(LG.pathItems.ellipse(T0 - pad, L0 + pad, S - 2 * pad, S - 2 * pad));
+        var pw = (S - 2 * pad) * 0.8;
+        line(LG.pathItems.rectangle(T0 - pad, L0 + (S - pw) / 2, pw, S - 2 * pad));
+        line(LG.pathItems.rectangle(T0 - (S - pw) / 2, L0 + pad, S - 2 * pad, pw));
+        var c1 = LG.pathItems.add();
+        c1.setEntirePath([[L0 + S / 2, T0], [L0 + S / 2, T0 - S]]);
+        line(c1);
+        var c2 = LG.pathItems.add();
+        c2.setEntirePath([[L0, T0 - S / 2], [L0 + S, T0 - S / 2]]);
+        line(c2);
+        var d1 = LG.pathItems.add();
+        d1.setEntirePath([[L0, T0], [L0 + S, T0 - S]]);
+        line(d1);
+        var d2 = LG.pathItems.add();
+        d2.setEntirePath([[L0 + S, T0], [L0, T0 - S]]);
+        line(d2);
+      }
+      LG.locked = true;
+      return { layer: LG.name, artboards: abs, printable: false };
+    }
+    // audit
+    var paths = [], pathAb = [];
+    if (params.useSelection && docG2.selection && docG2.selection.length) {
+      for (var sx = 0; sx < docG2.selection.length; sx++) __aiPathsOf(docG2.selection[sx], paths);
+    } else {
+      for (var ab2 = 0; ab2 < abs.length; ab2++) {
+        var items = __aiTopLevelIn(docG2, __aiArtboardRect(docG2, abs[ab2]));
+        for (var it2 = 0; it2 < items.length; it2++) {
+          var before = paths.length;
+          __aiPathsOf(items[it2], paths);
+          for (var tag = before; tag < paths.length; tag++) pathAb[tag] = String(docG2.artboards[abs[ab2]].name);
+        }
+      }
+    }
+    var widths = {}, caps = {}, joins = {}, rows = [];
+    for (var pi = 0; pi < paths.length; pi++) {
+      var p = paths[pi];
+      try {
+        if (!p.stroked || (p.layer && /nao imprime/.test(p.layer.name))) continue;
+        var w = String(Math.round(p.strokeWidth * 100) / 100), cp = __aiEnumName(p.strokeCap), jn = __aiEnumName(p.strokeJoin);
+        widths[w] = (widths[w] || 0) + 1;
+        caps[cp] = (caps[cp] || 0) + 1;
+        joins[jn] = (joins[jn] || 0) + 1;
+        rows.push({ artboard: pathAb[pi] || null, w: w, cap: cp, join: jn });
+      } catch (_eA) {}
+    }
+    var top = function (o) {
+      var best = null;
+      for (var k3 in o) if (o.hasOwnProperty(k3) && (best === null || o[k3] > o[best])) best = k3;
+      return best;
+    };
+    var mw = top(widths), mc = top(caps), mj = top(joins);
+    var odd = [];
+    for (var r2 = 0; r2 < rows.length; r2++) {
+      var rr = rows[r2];
+      if (rr.w !== mw || rr.cap !== mc || rr.join !== mj) odd.push(rr);
+    }
+    return { strokedPaths: rows.length, family: { strokeWidth: mw, cap: mc, join: mj }, strokeWidths: widths, caps: caps, joins: joins, outliers: odd.slice(0, 60), outlierCount: odd.length };
   }
 
   if (action === "ai.swatch.manage") {

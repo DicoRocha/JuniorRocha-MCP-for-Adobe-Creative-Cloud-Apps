@@ -1,6 +1,12 @@
 ---
 name: qa-revisao-video
 description: Revisar vídeo antes da entrega — conferir arquivo (resolução, fps, duração, codec), quadros-chave, legendas contra o áudio, nomes e números, loudness e picos, zonas seguras, emendas, cor entre planos e direitos de música e imagem. Use em todo vídeo (reels, anúncio, VSL, UGC, motion) antes de dizer que está pronto.
+entrega: "Vídeo conferido em arquivo, legendas, áudio, zonas seguras e direitos"
+pecas: "revisão de vídeo"
+fornecer: "obrigatório: o vídeo exportado ou a sequência"
+exemplos: "Revisa o vídeo antes de enviar | Confere legenda e áudio"
+vizinhas: "qa-revisao-visual (peças estáticas)"
+depois: "qa-preflight-entrega"
 ---
 
 # qa-revisao-video — assistir com checklist

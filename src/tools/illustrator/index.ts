@@ -64,7 +64,11 @@ export function registerIllustratorTools(server: McpServer, router: BridgeRouter
       colorSpace: z.enum(["RGB", "CMYK"]).optional().default("RGB"),
       numArtboards: z.number().int().min(1).max(100).optional().default(1),
       filePath: z.string().optional().describe("File path for open or save."),
-      saveChanges: z.boolean().optional().default(false).describe("Save changes when operation='close'.")
+      saveChanges: z.boolean().optional().default(false).describe("Save changes when operation='close'."),
+      discardChanges: z
+        .boolean()
+        .optional()
+        .describe("close: close without saving when the document has unsaved changes (otherwise UNSAVED_CHANGES). Only when the person asked.")
     },
     async (params) => {
       try {

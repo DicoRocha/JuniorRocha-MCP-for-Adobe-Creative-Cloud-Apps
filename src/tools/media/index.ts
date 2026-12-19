@@ -26,7 +26,7 @@ import { encodePng } from "../../core/png.js";
 import { kitCaptionTerms } from "../../core/brand-kit.js";
 import { balanceLines } from "../../media/balance.js";
 import { transcribeFile, WhisperSize } from "../../media/transcribe.js";
-import { runJob, getJob, jobView, listJobs } from "../../media/jobs.js";
+import { runJob, getJob, waitForJob, jobView, listJobs } from "../../media/jobs.js";
 import { downloadUrl } from "../../media/download.js";
 
 const RangeSchema = z.object({ start: z.number().min(0), end: z.number().min(0) });
@@ -190,13 +190,20 @@ export function registerMediaTools(server: McpServer): void {
 
   server.tool(
     "media_job_status",
-    "Status and result of a media job (media_transcribe, media_analyze_audio on long files). Without jobId, lists the jobs.",
-    { jobId: z.string().optional() },
-    async ({ jobId }) => {
+    "Status and result of a media job (media_transcribe, media_analyze_audio on long files, aerender renders from " +
+      "ae_render_queue). With waitSeconds, waits up to that long for the job to finish before answering. Render " +
+      "jobs report aerender's last progress line and are followed while aerender runs, even after the server " +
+      "restarted. Without jobId, lists the jobs. Inside jradb_code, a loop that waits for a render longer than ~60 s " +
+      "must run with background: true (a foreground call is dropped after ~80 s).",
+    {
+      jobId: z.string().optional(),
+      waitSeconds: z.number().int().min(0).max(50).optional().describe("Wait up to this long for a running job (keep under 60 s per call).")
+    },
+    async ({ jobId, waitSeconds }) => {
       try {
         if (!jobId) return formatSuccessResponse({ jobs: listJobs().map((j) => ({ jobId: j.id, kind: j.kind, status: j.status, label: j.label })) });
-        const job = getJob(jobId);
-        if (!job) throw Object.assign(new Error(`No media job '${jobId}' (jobs are kept for an hour).`), { code: "INVALID_PARAMS" });
+        const job = waitSeconds ? await waitForJob(jobId, waitSeconds * 1000) : getJob(jobId);
+        if (!job) throw Object.assign(new Error(`No media job '${jobId}' (finished jobs are kept for a day).`), { code: "INVALID_PARAMS" });
         return formatSuccessResponse(jobView(job));
       } catch (err) {
         return formatErrorResponse(err);

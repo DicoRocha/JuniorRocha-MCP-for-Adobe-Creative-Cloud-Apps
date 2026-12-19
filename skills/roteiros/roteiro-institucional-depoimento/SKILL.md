@@ -1,6 +1,12 @@
 ---
 name: roteiro-institucional-depoimento
 description: Roteirizar vídeo institucional, case de cliente e depoimento — estrutura em atos, perguntas de entrevista que geram falas usáveis, lista de b-roll, autorização e montagem. Use para "vídeo da empresa", "vídeo de marca", "case", "depoimento de cliente" ou "entrevista com o fundador".
+entrega: "Roteiro em atos, perguntas de entrevista e lista de b-roll"
+pecas: "institucional, case, depoimento"
+fornecer: "obrigatório: empresa e objetivo"
+exemplos: "Roteiro do vídeo institucional | Perguntas para o depoimento do cliente"
+vizinhas: "roteiro-ugc (estilo rede social)"
+depois: "video-fala-limpa"
 ---
 
 # roteiro-institucional-depoimento — gente real dizendo coisas verdadeiras

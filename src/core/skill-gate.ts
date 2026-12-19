@@ -7,6 +7,10 @@
  * answer; "off" disables the gate.
  */
 
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { usageDir } from "./usage-log.js";
+
 export type SkillGateMode = "strict" | "notice" | "off";
 
 interface GateState {
@@ -19,6 +23,74 @@ interface GateState {
 }
 
 const state: GateState = { consulted: false, loaded: [], searches: [], apps: new Set(), lastActivity: 0 };
+
+/*
+ * 17/12/2026: the gate lived only in the server process. When the client restarted the server in the middle of an
+ * approved job, every tool answered SKILLS_REQUIRED again. The state is now also kept on disk, one file per MCP
+ * client (Claude, ChatGPT, Antigravity...), and a restarted server of the same client picks it up while the request
+ * is still within the idle window. Skills looked up before are named in the message, to reload them at once.
+ */
+let clientName = "default";
+let restoreTried = false;
+let previousLoaded: string[] = [];
+let lastPersist = 0;
+
+/** Called once the MCP client is known (initialize handshake). */
+export function setSkillGateClient(name: string | undefined): void {
+  const clean = String(name || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").slice(0, 40);
+  if (clean && clean !== clientName) {
+    clientName = clean;
+    restoreTried = false;
+  }
+}
+
+function stateFile(): string | null {
+  const dir = process.env.JRADB_MCP_SKILL_STATE_DIR || (process.env.VITEST ? "" : path.dirname(usageDir()));
+  return dir ? path.join(dir, `skill-gate-${clientName}.json`) : null;
+}
+
+function persist(now: number, force = false): void {
+  if (!force && now - lastPersist < 30000) return;
+  const file = stateFile();
+  if (!file) return;
+  lastPersist = now;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ consulted: state.consulted, loaded: state.loaded, searches: state.searches.slice(-5), apps: [...state.apps], lastActivity: state.lastActivity })
+    );
+  } catch {
+    /* the gate still works in memory */
+  }
+}
+
+function restoreOnce(now: number): void {
+  if (restoreTried || state.consulted) return;
+  restoreTried = true;
+  const file = stateFile();
+  if (!file) return;
+  try {
+    const rec = JSON.parse(fs.readFileSync(file, "utf8")) as { consulted?: boolean; loaded?: string[]; searches?: string[]; apps?: string[]; lastActivity?: number };
+    previousLoaded = Array.isArray(rec.loaded) ? rec.loaded.slice(0, 12) : [];
+    if (rec.consulted && rec.lastActivity && now - rec.lastActivity <= idleMs()) {
+      state.consulted = true;
+      state.loaded = previousLoaded.slice();
+      state.searches = Array.isArray(rec.searches) ? rec.searches : [];
+      state.apps = new Set(Array.isArray(rec.apps) ? rec.apps : []);
+      state.lastActivity = rec.lastActivity;
+    }
+  } catch {
+    /* nothing saved yet */
+  }
+}
+
+/** "Reload: jradb_get_skill { name: 'a' }, ..." for the skills of the previous request, or "". */
+function reloadHint(): string {
+  const names = (state.loaded.length ? state.loaded : previousLoaded).filter((n) => n && n !== "list" && n !== "studio-router");
+  if (!names.length) return "";
+  return ` Skills looked up last time: ${names.join(", ")}. If the request is the same, reload them at once with jradb_get_skill { name } for each.`;
+}
 
 /**
  * A new request must look its skills up again (23/11/2026, asked by the author). The server does not see the
@@ -52,6 +124,7 @@ function idleMs(): number {
 
 /** Why a gated tool needs a fresh lookup now, or null. */
 function freshLookupReason(name: string, now: number): string | null {
+  restoreOnce(now);
   if (!state.consulted) return "no skill has been looked up in this session yet";
   if (state.lastActivity && now - state.lastActivity > idleMs()) {
     return `the session was idle for more than ${Math.round(idleMs() / 60000)} min, so this is probably a new request`;
@@ -70,6 +143,7 @@ export function skillGateMode(): SkillGateMode {
 
 /** Called by jradb_get_skill (name = the skill loaded, or "studio-router") and jradb_find_skills (search text). */
 export function markSkillsConsulted(entry: { skill?: string; search?: string; matches?: string[] }, now: number = Date.now()): void {
+  restoreOnce(now);
   if (state.lastActivity && now - state.lastActivity > idleMs()) {
     // a lookup after a long pause starts a new request: coverage starts over
     state.apps = new Set();
@@ -81,11 +155,13 @@ export function markSkillsConsulted(entry: { skill?: string; search?: string; ma
   if (entry.skill) for (const a of appsOfSkill(entry.skill)) state.apps.add(a);
   for (const m of entry.matches ?? []) for (const a of appsOfSkill(m)) state.apps.add(a);
   if (entry.search) state.searches.push(entry.search.slice(0, 120));
+  persist(now, true);
 }
 
 /** A gated tool ran: the request is still going. */
 export function markGatedActivity(now: number = Date.now()): void {
   state.lastActivity = now;
+  persist(now);
 }
 
 export function skillGateState(): { mode: SkillGateMode; consulted: boolean; loaded: string[]; searches: string[]; apps: string[] } {
@@ -94,6 +170,9 @@ export function skillGateState(): { mode: SkillGateMode; consulted: boolean; loa
 
 /** Test helper: back to a fresh session. */
 export function resetSkillGate(): void {
+  restoreTried = false;
+  previousLoaded = [];
+  lastPersist = 0;
   state.consulted = false;
   state.loaded = [];
   state.searches = [];
@@ -127,7 +206,7 @@ export function checkSkillGate(name: string, now: number = Date.now()): Error | 
     markGatedActivity(now);
     return null;
   }
-  const msg = state.consulted ? `${NEW_REQUEST_MESSAGE} Reason: ${why}. (blocked: ${name})` : `${SKILLS_REQUIRED_MESSAGE} (blocked: ${name})`;
+  const msg = (state.consulted ? `${NEW_REQUEST_MESSAGE} Reason: ${why}.` : SKILLS_REQUIRED_MESSAGE) + `${reloadHint()} (blocked: ${name})`;
   return Object.assign(new Error(msg), { code: "SKILLS_REQUIRED" });
 }
 

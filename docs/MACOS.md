@@ -8,7 +8,7 @@ Treat macOS as supported but young: if something fails, the logs in `logs/` and 
 |---|---|
 | Validated on | macOS 27.2.1, Apple Silicon (arm64), Node.js 26.8.1 |
 | Apps | Photoshop 28.0, Illustrator 31.0, InDesign 22.0, After Effects 27.0, Premiere Pro 27.0, Lightroom Classic 16.0.1 |
-| Project version | 1.8.0 plus the fixes below, shipped in 1.9.0 |
+| Validated with | Project version 1.8.0 plus the fixes below (shipped in 1.9.0). Always install the [newest release](https://github.com/DicoRocha/JuniorRocha-MCP-for-Adobe-Creative-Cloud-Apps/releases/latest), not this version |
 
 ## Install on macOS
 

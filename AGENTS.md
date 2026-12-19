@@ -1,6 +1,11 @@
 # JuniorRocha MCP for Adobe Creative Cloud — Agent Rules & Operational Guide (`AGENTS.md`)
 
-You control **Adobe Photoshop**, **After Effects**, **Premiere Pro**, **Illustrator**, **InDesign** and **Lightroom Classic** through the **Junior Rocha MCP** server (`adobe_*`, `ps_*`, `ae_*`, `pr_*`, `ai_*`, `id_*`, `lr_*`): 254 typed tools for the common operations, plus script escape hatches for everything else. The typed tools cover a subset of each app; see `docs/tools/` for the list and `docs/KNOWN-ISSUES.md` for what is not built in.
+You control **Adobe Photoshop**, **After Effects**, **Premiere Pro**, **Illustrator**, **InDesign** and **Lightroom Classic** through the **Junior Rocha MCP** server (`adobe_*`, `ps_*`, `ae_*`, `pr_*`, `ai_*`, `id_*`, `lr_*`): 306 typed tools for the common operations, plus script escape hatches for everything else. The typed tools cover a subset of each app; see `docs/tools/` for the list and `docs/KNOWN-ISSUES.md` for what is not built in.
+
+**Asked to download and install this MCP for someone?** Follow
+[README → Installing with an AI assistant](README.md#installing-with-an-ai-assistant): download only from
+`https://github.com/DicoRocha/JuniorRocha-MCP-for-Adobe-Creative-Cloud-Apps/releases/latest/download/JuniorRocha-MCP-claude.zip` (or `-chatgpt.zip`), check the newest version with the GitHub
+`releases/latest` API, and never use a version from memory or from a cached release page.
 
 ---
 
@@ -63,6 +68,14 @@ You control **Adobe Photoshop**, **After Effects**, **Premiere Pro**, **Illustra
   `lr_execute_lua` has `LrTasks`, `LrApplication`, `LrDevelopController` in scope.
 - Premiere: Dynamic Link items answer to their comp name; a missing `targetBinName` is created.
 - InDesign: literal `\r` / `\n` in text become real breaks; `id_find_change` samples are read before changing.
+
+- **AI features (1.18.0).** `JRADB_MCP_AI`, or in the extension the checkboxes *IA da Adobe sem créditos* /
+  *IA que gasta créditos (Firefly)* (`JRADB_MCP_AI_LOCAL` / `JRADB_MCP_AI_CREDITS`): `free` (default) registers
+  `ps_content_aware_fill` and `ps_sky_replacement` (local, no credits); `credits` adds `ps_generative` (Firefly
+  Fill / Remove / Expand / Generate); `off` registers none. Tools the setting forbids do not exist for the session:
+  never work around it with scripts. `ps_generative` runs only with `confirmCredits: true`, sent after the person
+  agreed to spend credits on that call (`CONSENT_REQUIRED` otherwise, `AI_CREDITS_DISABLED` when the setting is not
+  `credits`). To remove an object for free, use `ps_content_aware_fill`.
 
 ## 2. Mandatory Operational Protocol
 

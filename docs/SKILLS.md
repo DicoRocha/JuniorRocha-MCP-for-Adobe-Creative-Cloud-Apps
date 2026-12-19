@@ -1,19 +1,19 @@
 # Skills
 
-The server ships with 87 skills: playbooks the assistant loads with `jradb_get_skill` before it starts a job. A skill says in which order to decide things, which tools to call, what to check, and what a finished piece must pass before delivery. They are what makes the output follow studio practice instead of the first thing that works.
+The server ships with 97 skills: playbooks the assistant loads with `jradb_get_skill` before it starts a job. A skill says in which order to decide things, which tools to call, what to check, and what a finished piece must pass before delivery. They are what makes the output follow studio practice instead of the first thing that works.
 
 You do not call skills yourself. Describe the job; the assistant picks the skills that apply. To see which ones it used, ask.
 
 | Area | Skills | Purpose |
 |---|---:|---|
 | [Planning](#planning) | 10 | Before any app is opened: the brief, the concept and the plan the production follows. |
-| [Design fundamentals](#design-fundamentals) | 7 | The craft rules every piece is checked against. |
-| [Photo](#photo) | 6 | Developing, retouching and exporting photographs. |
-| [Social and ads](#social-and-ads) | 7 | Static pieces for feeds, stories and paid media. |
+| [Design fundamentals](#design-fundamentals) | 9 | The craft rules every piece is checked against. |
+| [Photo](#photo) | 8 | Developing, retouching and exporting photographs. |
+| [Social and ads](#social-and-ads) | 8 | Static pieces for feeds, stories and paid media. |
 | [Vector](#vector) | 4 | Logos, icons and packaging in Illustrator. |
 | [Print](#print) | 7 | Layout in InDesign, from a flyer to a manual. |
-| [Motion](#motion) | 11 | Animation in After Effects. |
-| [Video](#video) | 7 | Editing in Premiere Pro. |
+| [Motion](#motion) | 13 | Animation in After Effects. |
+| [Video](#video) | 10 | Editing in Premiere Pro. |
 | [Scripts](#scripts) | 7 | Writing what will be shot, animated or laid out. |
 | [Prompts for generative tools](#prompts-for-generative-tools) | 7 | Writing requests for image, video and audio generators and bringing the results into the workflow. |
 | [Quality and delivery](#quality-and-delivery) | 5 | The gates before anything leaves. |
@@ -42,6 +42,7 @@ The craft rules every piece is checked against.
 
 | Skill | Purpose |
 |---|---|
+| [`craft-organizacao-camadas`](../skills/fundamentos/craft-organizacao-camadas/SKILL.md) | Organising editable files by meaning: what becomes a group in Photoshop, Illustrator and InDesign (icon + text, text on a shape, lists, cards), layer and folder names, and the After Effects and Premiere equivalents (pre-comps, parent nulls, labels, bins). |
 | [`craft-composicao`](../skills/fundamentos/craft-composicao/SKILL.md) | Composition for any piece: order of decisions, hierarchy, grid and spacing scale, and the signs of amateur work to avoid. |
 | [`craft-tipografia`](../skills/fundamentos/craft-tipografia/SKILL.md) | Choosing and setting type: font pairing by role, scales per medium, leading, spacing, headline breaks and how to apply them in each app. |
 | [`craft-cor`](../skills/fundamentos/craft-cor/SKILL.md) | Building and applying a palette: neutrals, one accent, proportions, minimum text contrast, and the differences between screen and print colour. |
@@ -57,6 +58,8 @@ Developing, retouching and exporting photographs.
 
 | Skill | Purpose |
 |---|---|
+| [`foto-fundamentos`](../skills/foto/foto-fundamentos/SKILL.md) | Basic rules for any photo work in Lightroom Classic or Photoshop: protect the original (snapshot, virtual copy, file copy), measure before changing, technical → tone → colour → look, check the batch, then output. Loaded before the other photo skills. |
+| [`foto-zonas`](../skills/foto/foto-zonas/SKILL.md) | The Zone System measured in L*: where skin, shadows with detail and textured whites should fall, a `media_zone_report` before and after, the diagnosis (flat, no black, no white, clipped) and which Lightroom or Photoshop control moves each zone. |
 | [`foto-triagem-e-lote`](../skills/foto/foto-triagem-e-lote/SKILL.md) | Culling and batch treatment in Lightroom Classic: find, rate, group by light, treat one reference photo, sync the look and review. |
 | [`foto-revelacao`](../skills/foto/foto-revelacao/SKILL.md) | Developing a photo in six closed steps (technical, tonal, colour, presence, look, detail), one block at a time, with before and after previews. |
 | [`foto-retrato`](../skills/foto/foto-retrato/SKILL.md) | Portrait treatment: skin colour balance, face exposure, eyes, light clean-up and subtle dodge and burn, without changing features. |
@@ -116,11 +119,13 @@ Animation in After Effects.
 | [`motion-continuidade`](../skills/motion/motion-continuidade/SKILL.md) | Animating without "slide changes": each change keeps one element alive that transforms into the next moment. |
 | [`motion-tipografia-cinetica`](../skills/motion/motion-tipografia-cinetica/SKILL.md) | Animating text as performance: phrases with the rhythm of speech, reveals by word or line, emphasis on the key word. |
 | [`motion-legendas-dinamicas`](../skills/motion/motion-legendas-dinamicas/SKILL.md) | Dynamic captions and impact text for short video, with a catalogue of creator styles and highlight behaviours for the spoken word. |
+| [`motion-3d-produto`](../skills/motion/motion-3d-produto/SKILL.md) | Native 3D in After Effects 2027 (Advanced 3D): a product turning in a studio with a 360 environment, built-in meshes with material presets, light presets and camera rigs. |
 | [`motion-lyric-video`](../skills/motion/motion-lyric-video/SKILL.md) | Lyric videos and kinetic type synced to the beat, where each word lands on time and the camera keeps travelling. |
 | [`motion-logo-e-vinheta`](../skills/motion/motion-logo-e-vinheta/SKILL.md) | Logo animation and opening or closing stings built from the geometry of the mark, with background and transparent versions. |
 | [`motion-post-animado`](../skills/motion/motion-post-animado/SKILL.md) | Turning static artwork into an animated post: import the layers, keep text editable, add parallax and short reveals, loop or hold. |
 | [`motion-graficos-de-video`](../skills/motion/motion-graficos-de-video/SKILL.md) | Reusable video graphics (lower third, title, call-to-action card, counter) with boxes that fit the text, exported as templates for Premiere. |
 | [`motion-transicoes`](../skills/motion/motion-transicoes/SKILL.md) | A kit of brand transitions and the rules for when not to use one. |
+| [`motion-vocabulario`](../skills/motion/motion-vocabulario/SKILL.md) | A reverse glossary: the effect described in plain words, its technical name, how to make it in After Effects and the skill that teaches it. |
 
 ## Video
 
@@ -128,12 +133,15 @@ Editing in Premiere Pro.
 
 | Skill | Purpose |
 |---|---|
+| [`video-fundamentos`](../skills/video/video-fundamentos/SKILL.md) | Basic rules for any Premiere Pro edit (and video delivered from After Effects): protect the person's project (duplicate sequence, never save unasked), no micro-cuts, check frames and audio, -14 LUFS for social, export through Media Encoder and check the file. |
 | [`video-reels`](../skills/video/video-reels/SKILL.md) | Short vertical video: hook in two seconds, cadence by shot type, punch-ins, B-roll, pattern breaks and graphics from After Effects. |
 | [`video-ugc`](../skills/video/video-ugc/SKILL.md) | Creator-style video for ads and organic posts: early hook, hard cuts, large word-by-word captions, emphasis zooms and product B-roll. |
 | [`video-anuncio`](../skills/video/video-anuncio/SKILL.md) | Short ad videos of 6, 15 and 30 seconds: one message, brand early, offer and call to action at the end, versions per ratio and per hook. |
 | [`video-vsl`](../skills/video/video-vsl/SKILL.md) | Sales videos and long talking pieces: transcription, removing pauses and stumbles, blocks from the script, B-roll, proof screens and chapters. |
 | [`video-fala-limpa`](../skills/video/video-fala-limpa/SKILL.md) | Editing recorded speech: transcription, take selection, cuts in the silences, breaths, levels, J and L cuts and a checklist per edit point. |
 | [`video-legendas-e-som`](../skills/video/video-legendas-e-som/SKILL.md) | Captions and audio: caption size, words per line and timing, music under voice, ducking, sound effects and loudness per platform. |
+| [`video-graficos-pela-fala`](../skills/video/video-graficos-pela-fala/SKILL.md) | Graphics placed by what is said: names, numbers, lists, choices and calls to action found in the transcript and dropped in as editable templates. |
+| [`video-fluxos-de-edicao`](../skills/video/video-fluxos-de-edicao/SKILL.md) | Ready first cuts: long video to shorts, cut from a script, podcast camera switching by who speaks, before/after curtain with real photos and beat markers. |
 | [`video-cor-e-export`](../skills/video/video-cor-e-export/SKILL.md) | Colour and export: correction before the look, matching shots, and delivery settings per platform. |
 
 ## Scripts

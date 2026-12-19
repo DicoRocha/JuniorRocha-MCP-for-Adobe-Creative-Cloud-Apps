@@ -1,6 +1,12 @@
 ---
 name: social-stories-capas
 description: Produzir stories (sequência 9:16 com enquete/link/contagem), capa de Reels que funciona no feed 4:5 e na grade 3:4, e capas de destaques no Photoshop, respeitando as zonas da interface. Use para stories de campanha, bastidores, capas de vídeo vertical e destaques do perfil.
+entrega: "Stories, capa de Reels e capas de destaque respeitando a interface"
+pecas: "stories, capas"
+fornecer: "obrigatório: conteúdo; opcional: kit de marca"
+exemplos: "Faz os stories da campanha | Cria as capas dos destaques"
+vizinhas: "social-thumbnail (YouTube)"
+depois: "qa-revisao-visual"
 ---
 
 # social-stories-capas — 9:16 com a interface por cima

@@ -1,6 +1,12 @@
 ---
 name: motion-continuidade
 description: Planejar e animar peças sem "troca de slide" — cada mudança mantém um elemento vivo (forma, cor, linha, objeto) que se transforma no próximo momento, como em motion design de marca. Use para explicativos animados, posts animados com várias ideias, aberturas e vídeos de produto em motion.
+entrega: "Animação sem troca de slide, com um elemento vivo que vira o próximo"
+pecas: "explicativo, post animado, vinheta"
+fornecer: "obrigatório: roteiro ou storyboard; opcional: estilo de motion"
+exemplos: "Anima sem parecer apresentação de slides | Faz as cenas se transformarem uma na outra"
+vizinhas: "motion-transicoes (transição entre cenas); roteiro-storyboard (planejar)"
+depois: "qa-revisao-video"
 ---
 
 # motion-continuidade — algo sempre sobrevive à mudança

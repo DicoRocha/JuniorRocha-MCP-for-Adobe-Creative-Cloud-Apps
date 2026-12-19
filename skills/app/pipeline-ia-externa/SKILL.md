@@ -1,6 +1,12 @@
 ---
 name: pipeline-ia-externa
 description: Integrar imagens, vídeos e áudios gerados por IA de terceiros (ou pela IA dos próprios apps) no fluxo do MCP — pedir com prompt e referências, receber, conferir, nomear, registrar origem, tratar no Photoshop/Lightroom, animar no After Effects e montar no Premiere. Use sempre que um asset vier de gerador externo.
+entrega: "Imagens, vídeos e áudios de IA de terceiros integrados ao fluxo, conferidos e registrados"
+pecas: "assets gerados por IA"
+fornecer: "obrigatório: o asset ou o pedido; opcional: referências e prompt"
+exemplos: "Usa essa imagem do Higgsfield no post | Trata o vídeo gerado e coloca legenda"
+vizinhas: "prompt-roteamento-modelos (qual IA usar); prompt-imagem (escrever o prompt)"
+depois: "qa-revisao-visual"
 ---
 
 # pipeline-ia-externa — a IA gera, o MCP termina

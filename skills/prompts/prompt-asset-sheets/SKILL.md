@@ -1,6 +1,12 @@
 ---
 name: prompt-asset-sheets
 description: Gerar sheets de personagem, locação, produto e figurino como entrada limpa para vídeo por IA — fundo cinza contínuo, luz neutra 5600 K, painéis padronizados, locações vazias em 3/4, variações por edição. Use antes de qualquer vídeo gerado com personagem ou cenário recorrente.
+entrega: "Sheets de personagem, locação e produto como entrada limpa para vídeo de IA"
+pecas: "assets para IA"
+fornecer: "obrigatório: descrição ou fotos de referência"
+exemplos: "Cria a ficha do personagem para o vídeo | Gera as vistas do produto para a IA"
+vizinhas: "prompt-imagem (imagem única)"
+depois: "prompt-video"
 ---
 
 # prompt-asset-sheets — entrada limpa = vídeo bom

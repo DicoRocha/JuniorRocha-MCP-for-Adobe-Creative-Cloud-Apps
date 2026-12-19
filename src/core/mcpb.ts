@@ -1,11 +1,21 @@
 /**
  * Claude Desktop extension manifest (.mcpb, manifest_version 0.3) for the Junior Rocha MCP: one-click install with
- * settings for the Hub port, the tool mode (full / code) and the apps to load.
+ * settings as checkboxes (apps, AI without and with credits, all tools) plus the Hub port.
  */
 export interface McpbInput {
   version: string;
   tools: Array<{ name: string; description: string }>;
 }
+
+/** One checkbox per app in the extension settings; src/index.ts reads the same variables. */
+export const APP_SETTINGS: ReadonlyArray<{ key: string; env: string; title: string }> = [
+  { key: "app_photoshop", env: "JRADB_MCP_APP_PHOTOSHOP", title: "Photoshop" },
+  { key: "app_illustrator", env: "JRADB_MCP_APP_ILLUSTRATOR", title: "Illustrator" },
+  { key: "app_indesign", env: "JRADB_MCP_APP_INDESIGN", title: "InDesign" },
+  { key: "app_lightroom", env: "JRADB_MCP_APP_LIGHTROOM", title: "Lightroom Classic" },
+  { key: "app_after_effects", env: "JRADB_MCP_APP_AFTER_EFFECTS", title: "After Effects" },
+  { key: "app_premiere", env: "JRADB_MCP_APP_PREMIERE", title: "Premiere Pro" }
+];
 
 export function buildMcpbManifest(input: McpbInput): Record<string, unknown> {
   return {
@@ -23,20 +33,46 @@ export function buildMcpbManifest(input: McpbInput): Record<string, unknown> {
       entry_point: "dist/index.js",
       mcp_config: {
         command: "node",
-        args: ["${__dirname}/dist/index.js", "--port", "${user_config.port}", "--tools", "${user_config.tool_mode}"],
-        env: { JRADB_MCP_APPS: "${user_config.apps}" }
+        args: ["${__dirname}/dist/index.js", "--port", "${user_config.port}"],
+        env: {
+          JRADB_MCP_ALL_TOOLS: "${user_config.all_tools}",
+          JRADB_MCP_AI_LOCAL: "${user_config.ai_local}",
+          JRADB_MCP_AI_CREDITS: "${user_config.ai_credits}",
+          ...Object.fromEntries(APP_SETTINGS.map((a) => [a.env, `\${user_config.${a.key}}`]))
+        }
       }
     },
+    // Checkboxes only (MCPB 0.3 has no drop-down list): each one says on its own what it turns on.
     user_config: {
-      port: { type: "number", title: "Hub port", description: "Port the app panels connect to (the panels use 31001).", default: 31001, min: 1024, max: 65535, required: false },
-      tool_mode: {
-        type: "string",
-        title: "Tool mode",
-        description: "'code' shows 6 tools (jradb_code runs the others; ~1k tokens of tool list instead of ~69k). 'full' shows every tool.",
-        default: "code",
+      ...Object.fromEntries(
+        APP_SETTINGS.map((a) => [
+          a.key,
+          { type: "boolean", title: `App: ${a.title}`, description: `Ferramentas do ${a.title}. Desmarque para esconder as ferramentas de um app que você não usa.`, default: true, required: false }
+        ])
+      ),
+      ai_local: {
+        type: "boolean",
+        title: "IA da Adobe sem créditos",
+        description: "Preenchimento com reconhecimento de conteúdo e Substituição do céu: rodam neste computador e não gastam créditos.",
+        default: true,
         required: false
       },
-      apps: { type: "string", title: "Apps", description: "Comma-separated subset (photoshop,illustrator,indesign,lightroom,after-effects,premiere); empty = all.", default: "", required: false }
+      ai_credits: {
+        type: "boolean",
+        title: "IA que gasta créditos (Firefly)",
+        description:
+          "Preenchimento generativo, Remover, Expandir e Gerar imagem. Gastam seus créditos generativos da Adobe e o assistente pede sua confirmação antes de cada uso. Marcada, inclui também a IA sem créditos.",
+        default: false,
+        required: false
+      },
+      all_tools: {
+        type: "boolean",
+        title: "Mostrar todas as ferramentas",
+        description: "Desmarcado (recomendado): o assistente vê 8 ferramentas e chama as outras pelo jradb_code, com uma lista ~60x menor. Marcado: todas aparecem.",
+        default: false,
+        required: false
+      },
+      port: { type: "number", title: "Porta do Hub", description: "Porta em que os painéis dos apps se conectam (os painéis usam 31001).", default: 31001, min: 1024, max: 65535, required: false }
     },
     tools: input.tools.map((t) => ({ name: t.name, description: t.description.split(/(?<=[.!?])\s/)[0].slice(0, 200) })),
     compatibility: { platforms: ["win32", "darwin"], runtimes: { node: ">=20.0.0" } },

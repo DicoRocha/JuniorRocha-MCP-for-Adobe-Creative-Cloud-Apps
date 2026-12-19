@@ -44,9 +44,20 @@ describe("phase 4 packaging (.mcpb)", () => {
     const m = buildMcpbManifest({ version: "9.9.9", tools: [{ name: "jradb_code", description: "Run code. More text here." }] }) as Record<string, any>;
     expect(m.manifest_version).toBe("0.3");
     expect(m.version).toBe("9.9.9");
-    expect(m.server.mcp_config.args).toContain("${user_config.tool_mode}");
-    expect(m.server.mcp_config.env.JRADB_MCP_APPS).toBe("${user_config.apps}");
+    expect(m.server.mcp_config.args).toContain("${user_config.port}");
     expect(m.tools).toEqual([{ name: "jradb_code", description: "Run code." }]);
-    expect(Object.keys(m.user_config).sort()).toEqual(["apps", "port", "tool_mode"]);
+    // checkboxes only (MCPB 0.3 has no drop-down): one per app, AI without and with credits, all tools; plus the port
+    for (const [key, cfg] of Object.entries(m.user_config) as Array<[string, any]>) {
+      expect(cfg.type, key).toBe(key === "port" ? "number" : "boolean");
+    }
+    expect(Object.keys(m.user_config).filter((k) => k.startsWith("app_"))).toHaveLength(6);
+    expect(m.user_config.ai_local.default).toBe(true);
+    expect(m.user_config.ai_credits.default).toBe(false);
+    expect(m.user_config.all_tools.default).toBe(false);
+    expect(m.server.mcp_config.env.JRADB_MCP_AI_CREDITS).toBe("${user_config.ai_credits}");
+    expect(m.server.mcp_config.env.JRADB_MCP_AI_LOCAL).toBe("${user_config.ai_local}");
+    expect(m.server.mcp_config.env.JRADB_MCP_ALL_TOOLS).toBe("${user_config.all_tools}");
+    expect(m.server.mcp_config.env.JRADB_MCP_APP_PHOTOSHOP).toBe("${user_config.app_photoshop}");
+    expect(m.server.mcp_config.env.JRADB_MCP_AI).toBeUndefined();
   });
 });

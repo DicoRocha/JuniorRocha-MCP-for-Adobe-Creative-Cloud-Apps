@@ -1,6 +1,12 @@
 ---
 name: craft-filosofia-visual
 description: Escrever, antes de compor, a filosofia visual da peça ou série em poucas linhas — forma, espaço, cor, tipo, ritmo, textura e o que a peça recusa — e usá-la como critério nas decisões e na revisão. Use em arte-chave, série, identidade ou sempre que o resultado corre o risco de parecer genérico.
+entrega: "Filosofia visual da peça ou série em poucas linhas, usada nas decisões"
+pecas: "arte-chave, série, identidade"
+fornecer: "obrigatório: briefing ou conceito"
+exemplos: "Define o estilo da série antes de começar | Qual a direção visual dessa campanha?"
+vizinhas: "plan-conceito-criativo (ideia); motion-direcao-de-arte (movimento)"
+depois: "craft-composicao"
 ---
 
 # craft-filosofia-visual — decidir antes de desenhar

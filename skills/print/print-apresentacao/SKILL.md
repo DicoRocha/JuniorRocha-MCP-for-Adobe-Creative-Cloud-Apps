@@ -1,6 +1,12 @@
 ---
 name: print-apresentacao
 description: Diagramar apresentação 16:9 no InDesign (proposta comercial, apresentação institucional, pitch, relatório em slides) — uma ideia por slide, grade, estilos, páginas-mestre por tipo de slide e PDF para tela e para impressão. Use quando a apresentação precisar sair em PDF com acabamento de design e a pessoa não pediu um arquivo PowerPoint.
+entrega: "Apresentação 16:9 diagramada no InDesign, com PDF para tela e impressão"
+pecas: "apresentação, proposta, pitch"
+fornecer: "obrigatório: conteúdo dos slides; opcional: kit de marca"
+exemplos: "Diagrama a proposta comercial | Monta o pitch em 16:9"
+vizinhas: "print-manual (documento longo)"
+depois: "qa-preflight-entrega"
 ---
 
 # print-apresentacao — um slide, uma ideia
@@ -35,6 +41,17 @@ Criar: `id_manage_document` (create), `id_manage_pages` para mestres e páginas,
 - Número só com fonte (rodapé do slide).
 
 ## 4. Montagem
+
+**Atalho:** `id_recipe_presentation({ layout, slides, kitPath })` monta a apresentação inteira numa chamada.
+- `layout: "suico"`: alinhado à esquerda, fio na cor de destaque acima do título, números enormes
+  (kit padrão `estilo:suico`).
+- `layout: "revista"`: título serifado, chamada em caixa alta, foto em meia página, texto sobre faixa quando a
+  foto é horizontal (kit padrão `estilo:editorial`).
+- Tipos de slide: `capa`, `secao`, `afirmacao`, `dados` (até 3 números + `source`), `lista` (até 5),
+  `imagem`, `citacao`, `fim`. Foto vertical num slide horizontal fica com o topo (cabeças) à vista.
+- `titleWarnings` lista os títulos que só dizem o assunto: reescreva antes de entregar.
+
+Montagem manual (quando o pedido foge dos tipos acima):
 
 1. Estilos: `Titulo`, `Subtitulo`, `Corpo`, `Lista`, `Numero Grande`, `Legenda`, `Fonte` (`id_manage_styles`).
 2. Textos: `id_create_text_frame` com estilo; imagens: `id_place_file` (ajuste proporcional, foto ≥ 1920 px).

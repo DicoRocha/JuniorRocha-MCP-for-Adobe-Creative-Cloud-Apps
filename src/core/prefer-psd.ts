@@ -13,6 +13,8 @@ export const PSD_FIRST_TOOLS = new Set([
   "id_recipe_flyer",
   "id_recipe_catalog",
   "id_recipe_manual",
+  "id_recipe_brand_guidelines",
+  "id_recipe_presentation",
   "pr_import_media",
   "ae_manage_project",
   "ae_import_vector_as_shapes",

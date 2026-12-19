@@ -31,6 +31,14 @@ const HINTS: Record<string, ErrorHint> = {
       "before retrying long operations.",
     nextTools: ["jradb_get_status", "jradb_checkpoint"]
   },
+  BRIDGE_DISCONNECTED: {
+    recoverable: true,
+    hint:
+      "The app's panel lost its connection in the middle of the command. The app may have finished it anyway (file " +
+      "saved or opened, items imported): check the state with a read-only call (ae_get_project_info, ps_list_documents) " +
+      "before repeating it. jradb_get_status shows whether the panel is back.",
+    nextTools: ["jradb_get_status"]
+  },
   APP_BUSY: {
     recoverable: true,
     hint:
@@ -151,6 +159,20 @@ const HINTS: Record<string, ErrorHint> = {
     hint: "Two open documents share that name: pass the full path of the one you mean as documentName.",
     nextTools: ["ps_list_documents"]
   },
+  FONT_NOT_FOUND: {
+    recoverable: true,
+    hint:
+      "The font is not installed. Use a PostScript or display name from the font list (ps_list_fonts), or install the " +
+      "font file the person has with ps_install_font, then try again.",
+    nextTools: ["ps_list_fonts", "ps_install_font"]
+  },
+  UNSAVED_CHANGES: {
+    recoverable: true,
+    hint:
+      "The document has unsaved changes, so it was not closed. Ask the person whether to save (saveChanges / save: " +
+      "true) or to throw the changes away (discardChanges: true). Never discard on your own.",
+    nextTools: ["jradb_checkpoint"]
+  },
   PROJECT_DIRTY: {
     recoverable: true,
     hint:
@@ -177,6 +199,49 @@ const HINTS: Record<string, ErrorHint> = {
   TypeError: SCRIPT_ERROR_HINT,
   RangeError: SCRIPT_ERROR_HINT,
   EvalError: SCRIPT_ERROR_HINT,
+  AI_CREDITS_DISABLED: {
+    recoverable: false,
+    hint:
+      "This MCP's AI features setting does not allow tools that spend Adobe generative credits. Do not look for a way " +
+      "around it: tell the person, offer the free path (ps_content_aware_fill), and say they can tick 'IA que gasta créditos (Firefly)' " +
+      "in the extension settings (or set JRADB_MCP_AI=credits) and restart the MCP.",
+    nextTools: ["ps_content_aware_fill"]
+  },
+  CONSENT_REQUIRED: {
+    recoverable: true,
+    hint:
+      "This step spends the person's Adobe generative credits. Ask them first, in plain words (what will be generated " +
+      "and that it uses credits). Only after a yes, call again with confirmCredits: true (allowGenerativeCredits: true " +
+      "on ps_recipe_background_blur_clean)."
+  },
+  GENERATIVE_CREDITS: {
+    recoverable: false,
+    hint:
+      "Photoshop refused the generative command for the account: not signed in, no plan with generative credits, or " +
+      "the credits ran out. Tell the person; do not retry. ps_content_aware_fill is the free alternative for removing " +
+      "or filling an area."
+  },
+  GENERATIVE_UNAVAILABLE: {
+    recoverable: false,
+    hint:
+      "Photoshop did not accept the generative command (older version, feature off, or offline). Do not retry in a loop: " +
+      "check the version with jradb_get_status and tell the person.",
+    nextTools: ["jradb_get_status"]
+  },
+  SELECTION_REQUIRED: {
+    recoverable: true,
+    hint:
+      "The command works on a selection. Make one with ps_selection_and_masks (rectangle, ellipse, polygon, " +
+      "selectSubject, colorRange) or pass bounds { x, y, width, height } in px.",
+    nextTools: ["ps_selection_and_masks"]
+  },
+  SKY_REPLACEMENT_FAILED: {
+    recoverable: true,
+    hint:
+      "Sky Replacement needs a photo with a visible sky on a pixel layer (Photoshop 22 or later). Target that layer " +
+      "with layerName, check that skyFile exists, and look at the document with ps_get_canvas_snapshot.",
+    nextTools: ["ps_get_layer_tree", "ps_get_canvas_snapshot"]
+  },
   EXTENDSCRIPT_ERROR: SCRIPT_ERROR_HINT
 };
 
@@ -186,7 +251,31 @@ const OUTDATED_BRIDGE = /getfenv|Yielding is not allowed|__mcpDispatch is not de
 /** Photoshop's answer to a save into a folder that does not exist (13/11/2026). */
 const PS_SAVE_INVALID = /parameters for command "Save" are not currently valid/i;
 
+/** The app ran out of scratch disk or memory (Photoshop, After Effects, Illustrator, Premiere wording). */
+const SCRATCH_DISK_FULL = /scratch disks? (are|is) full|scratch disk.*full|discos? de trabalho .*chei|disco de rascunho .*chei/i;
+const OUT_OF_MEMORY = /not enough (ram|memory)|out of memory|insufficient memory|mem[oó]ria insuficiente|unable to allocate/i;
+
 export function getErrorHint(code: string | undefined, message = ""): ErrorHint | undefined {
+  if (code === "SCRATCH_DISK_FULL" || SCRATCH_DISK_FULL.test(message)) {
+    return {
+      recoverable: false,
+      hint:
+        "The app's scratch disk is full. Retrying will fail the same way. Tell the person to free space on the scratch " +
+        "disk (Preferences > Scratch Disks shows which drive), or choose another drive, then restart the app. Save open " +
+        "work first if the app still answers (jradb_checkpoint).",
+      nextTools: ["jradb_checkpoint", "jradb_get_status"]
+    };
+  }
+  if (code === "OUT_OF_MEMORY" || OUT_OF_MEMORY.test(message)) {
+    return {
+      recoverable: false,
+      hint:
+        "The app ran out of memory. Do not repeat the same call: close documents that are not needed, purge caches " +
+        "(Photoshop: Edit > Purge; After Effects: Edit > Purge > All Memory & Disk Cache), or split the job (smaller " +
+        "size, fewer layers, one item at a time). Tell the person if it keeps happening.",
+      nextTools: ["jradb_get_status"]
+    };
+  }
   if (OUTDATED_BRIDGE.test(message)) {
     return {
       recoverable: false,

@@ -1,6 +1,12 @@
 ---
 name: qa-revisao-visual
 description: Portão de saída de qualquer peça (post, anúncio, flyer, catálogo, vídeo, motion) — conferir visualmente no app, checar marca, fatos, formato e zona segura, montar folha de contato e relatar honestamente o que foi e o que não foi verificado. Use antes de toda entrega.
+entrega: "Peça conferida visualmente em marca, fatos, formato e zona segura, com relatório honesto"
+pecas: "revisão de qualquer peça"
+fornecer: "obrigatório: a peça aberta no app"
+exemplos: "Revisa o post antes de entregar | Está tudo certo com o flyer?"
+vizinhas: "qa-anti-generico (cara de template); qa-revisao-video (vídeo)"
+depois: "qa-preflight-entrega"
 ---
 
 # qa-revisao-visual — portão de saída
@@ -36,17 +42,43 @@ deformado, erro de digitação.
 Erros (`error`) se corrigem antes de entregar; avisos (`warn`) se conferem um a um e se explicam no
 relatório quando ficam de propósito.
 
-## 2. Checklist universal
+## 2. Checklist universal, em passadas
+
+Olhe a peça três vezes, cada vez procurando uma coisa só. Quem procura tudo de uma vez acha só o óbvio.
+
+**Passada 1: composição** (`craft-composicao`)
 
 ```
 [ ] Uma mensagem, um ponto focal, um CTA
 [ ] Teste do aperto de olhos: desfocado, a hierarquia continua clara
-[ ] Formato e pixels/mm do destino corretos (craft-formatos)
-[ ] Nada essencial fora da zona segura
+[ ] O que é do mesmo grupo está perto e alinhado; o que é diferente está separado (proximidade, Gestalt)
+[ ] Só o elemento mais importante foge do padrão (efeito Von Restorff); nada compete com ele
+[ ] Margens e espaços da escala; sem quase-alinhamentos de 2 a 3 px
+[ ] Formato e pixels/mm do destino corretos (craft-formatos); nada essencial fora da zona segura
+```
+
+**Passada 2: tipografia** (`craft-tipografia`)
+
+```
 [ ] Texto legível no tamanho real (celular: imagem a ~400 px de largura)
+[ ] ≤ 2 famílias, ≤ 3 pesos; hierarquia por tamanho e peso, não por cor só
+[ ] Sem palavra sozinha na última linha; linhas equilibradas; nada cortado ou estourado
+[ ] Erros de digitação conferidos lendo palavra por palavra
+```
+
+**Passada 3: cor** (`craft-cor`)
+
+```
 [ ] Contraste de texto ≥ 4,5:1 (≥ 3:1 para texto grande)
-[ ] ≤ 2 famílias, ≤ 3 pesos, 1 cor de destaque, espaçamento da escala
-[ ] Marca: logo correto, com respiro, cores e fontes do kit
+[ ] 1 cor de destaque, usada só onde a atenção deve ir
+[ ] Cores e fontes do kit (ou da família de estilo declarada)
+[ ] Fotos da série com a mesma temperatura e o mesmo contraste
+```
+
+**Depois das passadas: marca, fatos e arquivo**
+
+```
+[ ] Marca: logo correto, com respiro (craft-marca)
 [ ] Fatos: preço, data, telefone, endereço, nomes conferidos contra a fonte
 [ ] Nada inventado (depoimento, número, selo, resultado)
 [ ] Arquivo editável salvo + saída exportada + nomes no padrão

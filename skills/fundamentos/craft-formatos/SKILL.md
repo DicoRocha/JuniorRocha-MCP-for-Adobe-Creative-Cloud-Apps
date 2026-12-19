@@ -1,6 +1,12 @@
 ---
 name: craft-formatos
 description: Dimensões, proporções e zonas seguras de redes sociais, anúncios, vídeo, slides e impressos (A4, A5, cartão, sangria), com data de revisão. Use para escolher o tamanho do documento e para conferir onde o texto pode ficar antes de criar ou exportar qualquer peça.
+entrega: "Tamanho, proporção e zona segura certos para cada mídia"
+pecas: "qualquer formato"
+fornecer: "obrigatório: o canal ou mídia"
+exemplos: "Qual o tamanho do story? | Medidas do flyer A5 com sangria"
+vizinhas: "design-adaptacao-formatos (derivar formatos)"
+depois: "craft-composicao"
 ---
 
 # craft-formatos — tamanhos e zonas seguras

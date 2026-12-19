@@ -1,6 +1,12 @@
 ---
 name: app-code-mode
 description: Code mode do MCP — quando trocar uma sequência de chamadas por um script `jradb_code` (vários passos, vários apps, listas grandes, só o resumo de volta), como ler assinaturas com `jradb_api`, rodar em segundo plano, tratar erros e mostrar imagens. Use antes de encadear 3+ chamadas ou ao processar listas (fotos, camadas, cenas).
+entrega: "Quando e como trocar várias chamadas por um script jradb_code"
+pecas: "contrato do MCP"
+fornecer: "obrigatório: a tarefa com vários passos ou vários apps"
+exemplos: "Gera as 30 variações de uma vez | Faz isso nos três apps em sequência"
+vizinhas: "pipeline-entre-apps (ordem dos apps numa campanha)"
+depois: "qa-revisao-visual"
 ---
 
 # app-code-mode — script em vez de chamadas uma a uma

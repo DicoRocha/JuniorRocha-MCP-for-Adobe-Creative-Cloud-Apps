@@ -69,7 +69,12 @@ describe("downloads: one zip for Claude, one for ChatGPT", () => {
     fakeRelease(tmp, "9.9.9");
     for (const f of ["JuniorRocha-MCP-9.9.8-claude.zip", "JuniorRocha-MCP-9.9.8-chatgpt.zip", "JuniorRocha-MCP-9.9.9-complete.zip"]) fs.writeFileSync(path.join(tmp, f), "old");
     buildDownloads({ repoRoot, releaseDir: tmp, version: "9.9.9" });
-    expect(fs.readdirSync(tmp).filter((f) => f.startsWith("JuniorRocha-MCP-")).sort()).toEqual(["JuniorRocha-MCP-9.9.9-chatgpt.zip", "JuniorRocha-MCP-9.9.9-claude.zip"]);
+    expect(fs.readdirSync(tmp).filter((f) => f.startsWith("JuniorRocha-MCP-")).sort()).toEqual([
+      "JuniorRocha-MCP-9.9.9-chatgpt.zip",
+      "JuniorRocha-MCP-9.9.9-claude.zip",
+      "JuniorRocha-MCP-chatgpt.zip",
+      "JuniorRocha-MCP-claude.zip"
+    ]);
   });
 });
 

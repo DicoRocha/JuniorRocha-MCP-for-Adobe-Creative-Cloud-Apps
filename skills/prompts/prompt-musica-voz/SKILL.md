@@ -1,6 +1,12 @@
 ---
 name: prompt-musica-voz
 description: Escrever o briefing de trilha sonora, locução e efeitos sonoros para IA ou para um músico/locutor — função editorial de cada trecho, energia, andamento, instrumentos, tom de voz, pronúncia e marcações de tempo. Use quando o vídeo precisar de música, narração ou sound design.
+entrega: "Briefing de trilha, locução e efeitos sonoros"
+pecas: "áudio"
+fornecer: "obrigatório: roteiro e duração"
+exemplos: "Escreve o briefing da trilha | Como pedir a locução?"
+vizinhas: "video-legendas-e-som (mixar no Premiere)"
+depois: "video-legendas-e-som"
 ---
 
 # prompt-musica-voz — o som serve à edição

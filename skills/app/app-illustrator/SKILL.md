@@ -1,6 +1,12 @@
 ---
 name: app-illustrator
 description: Contrato do Illustrator no MCP — eixo Y para cima e artboardRect, pontos, cores, árvore de decisão das ferramentas ai_* (formas, Bézier, Pathfinder, degradê, amostras, pranchetas, alinhar), o que exige script livre (texto em caminho, tracking, ordem de empilhamento em grupo) e armadilhas (diálogo de salvar, SVG). Use ao desenhar selos, ícones, logos ou vetores no Illustrator.
+entrega: "Regras e escolha das ferramentas ai_* para trabalhar no Illustrator sem erro"
+pecas: "contrato do app"
+fornecer: "obrigatório: Illustrator aberto; opcional: arquivo .ai"
+exemplos: "Desenha esse ícone no Illustrator | Arruma as pranchetas do arquivo"
+vizinhas: "app-photoshop (pixels); vetor-logo-e-selo (logo)"
+depois: "vetor-logo-e-selo; vetor-icones"
 ---
 
 # app-illustrator — contrato e decisões
@@ -50,6 +56,19 @@ Referências: `references/bezier-and-menus.md` (círculos, arcos, comandos de me
 | Ver | `ai_get_artboard_preview` (prancheta ativa; `transparency: false` para ver sobre branco) |
 | Exportar | `ai_export_assets` (svg via Export for Screens com `artboardIndex`; png/jpg da prancheta ativa) |
 | Variações por planilha (etiquetas, selos, cards, crachás) | `ai_batch_variants` (itens nomeados = colunas: texto, imagem vinculada encaixada na moldura original, `#RRGGBB` em caminho, hide/show; o modelo volta ao original) |
+| Tirar a identidade de um arquivo (cores, fontes, tamanhos, cantos, traços) | `ai_extract_tokens` (formatos json, css, tailwind ou kit para o `kitPath` das receitas) |
+| Página de guia de estilo dentro do .ai | `ai_style_guide` (desenha numa camada que não imprime: paleta com HEX/RGB/CMYK, fontes, contraste) |
+| Conferir contraste das cores | `ai_check_contrast` (pares de cores ou o documento; WCAG AA/AAA para texto normal e grande) |
+| Achar texto de exemplo e grafia diferente | `ai_check_text` (lorem ipsum, "Título aqui", XXX, a mesma palavra escrita de dois jeitos) |
+| Ver se o logo aguenta tamanho pequeno | `ai_logo_stress_test` (documento novo com 16/32/64 px: original, uma cor e invertido; PNG 1x e 4x) |
+| Marcas de corte e sobreposição do preto | `ai_prepress` (cropMarks numa camada própria com a amostra Registro; overprintBlack) |
+| Símbolos | `ai_symbols` (list, place, replace, create, expand) |
+| Imagens vinculadas | `ai_links` (list com caminho e se falta, relink, embed) |
+| Trazer um SVG | `ai_import_svg` (entra como grupo editável) |
+| Rampa de tons de uma cor | `ai_color_ramp` (claros e escuros em passos, opção de criar amostras) |
+| Ilustração isométrica (receita) | `ai_recipe_isometric` (aplica a matriz de topo/esquerda/direita a objetos escolhidos) |
+| Gráfico vetorial editável (receita) | `ai_recipe_chart` (barras, barras deitadas, linha, rosca; cores do kit) |
+| Família de ícones na grade (receita) | `ai_recipe_icon_grid` (grade numa camada travada que não imprime e auditoria de traço, ponta e junção) |
 | Levar ao After Effects animável | camadas nomeadas, uma por parte → salvar .ai → `ae_import_vector_as_shapes` |
 
 ## 3. Script livre (`ai_execute_extendscript`, ES3)

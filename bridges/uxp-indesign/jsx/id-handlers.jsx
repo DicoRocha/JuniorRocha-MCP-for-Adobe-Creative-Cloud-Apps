@@ -105,15 +105,31 @@ function __idPage(doc, pageRef) {
  * (tested 24/11/2026), so keep only the ones whose parent is the container (for a page: its spread).
  */
 function __idStackOrder(container, fallback) {
+  // Front-most first. LIVE FINDING (22.0.1, a template with 4 layers): page.allPageItems is NOT in stacking order
+  // (bottom-layer items came first); spread.allPageItems is front to back. For a page, take the spread's list, keep
+  // this page's own items, and order by layer (top layer first) with the spread order inside each layer.
   var out = [];
   try {
-    var all = container.allPageItems;
     var isPage = String(container.constructor.name) === "Page";
+    var all = isPage ? container.parent.allPageItems : container.allPageItems;
     var parentId = isPage ? container.parent.id : container.id;
+    var rank = [];
     for (var i = 0; i < all.length; i++) {
       var p = all[i].parent;
-      if (p && p.id === parentId && String(p.constructor.name) !== "Character") out.push(all[i]);
+      if (!p || p.id !== parentId || String(p.constructor.name) === "Character") continue;
+      if (isPage) {
+        try {
+          if (!all[i].parentPage || all[i].parentPage.id !== container.id) continue;
+        } catch (_ePp) {
+          continue;
+        }
+      }
+      var li = 0;
+      try { li = all[i].itemLayer.index; } catch (_eLi) {}
+      rank.push({ item: all[i], layer: li, pos: i });
     }
+    rank.sort(function (a, b) { return a.layer !== b.layer ? a.layer - b.layer : a.pos - b.pos; });
+    for (var r = 0; r < rank.length; r++) out.push(rank[r].item);
   } catch (_eSo) {
     out = [];
   }
@@ -601,9 +617,269 @@ function __idChain(frame) {
   return out;
 }
 
+/* Phase 6 preflight: layout checks a print shop and an art director would make, with no InDesign profile. */
+var __ID_TOL = { mm: 0.5, cm: 0.05, pt: 1.5, px: 1.5, "in": 0.02, pica: 0.12 };
+
+/** sRGB 0-255 of a fill (Color, Tint, Paper); null for None, gradients, mixed inks and anything unknown. */
+function __idFillRgb(fill) {
+  try {
+    if (!fill || !fill.isValid) return null;
+    var cname = String(fill.constructor.name);
+    var nm = String(fill.name);
+    if (nm === "None") return null;
+    if (nm === "Paper") return [255, 255, 255];
+    if (cname === "Tint") {
+      var base = __idFillRgb(fill.baseColor);
+      if (!base) return null;
+      var t = Number(fill.tintValue) / 100;
+      return [255 - (255 - base[0]) * t, 255 - (255 - base[1]) * t, 255 - (255 - base[2]) * t];
+    }
+    if (cname !== "Color") return null;
+    var v = fill.colorValue;
+    if (fill.space === ColorSpace.RGB) return [v[0], v[1], v[2]];
+    if (fill.space === ColorSpace.CMYK) {
+      var k = v[3] / 100;
+      return [255 * (1 - v[0] / 100) * (1 - k), 255 * (1 - v[1] / 100) * (1 - k), 255 * (1 - v[2] / 100) * (1 - k)];
+    }
+    if (fill.space === ColorSpace.LAB) {
+      var gray = Math.max(0, Math.min(255, v[0] * 2.55));
+      return [gray, gray, gray];
+    }
+  } catch (_eF) {}
+  return null;
+}
+
+function __idLuminance(rgb) {
+  var c = [];
+  for (var i = 0; i < 3; i++) {
+    var x = rgb[i] / 255;
+    c.push(x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4));
+  }
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+
+function __idContrast(a, b) {
+  var la = __idLuminance(a), lb = __idLuminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+function __idHasImage(item) {
+  try {
+    return item.allGraphics.length > 0;
+  } catch (_eG) {
+    return false;
+  }
+}
+
+/** What colour is behind the point (cx, cy) inside this item: "image", {rgb, id}, or null. Looks inside groups (a
+ * group answers "multiple values" for its own fill). */
+function __idFillBehind(item, cx, cy) {
+  var real = item;
+  try { if (item.getElements) real = item.getElements()[0]; } catch (_eGe) {}
+  var kind = String(real.constructor.name);
+  if (kind === "Group") {
+    var kids = __idStackOrder(real, null);
+    for (var k = 0; k < kids.length; k++) {
+      var kb;
+      try { kb = kids[k].geometricBounds; } catch (_eKb) { continue; }
+      if (cx < kb[1] || cx > kb[3] || cy < kb[0] || cy > kb[2]) continue;
+      var h = __idFillBehind(kids[k], cx, cy);
+      if (h) return h;
+    }
+    return null;
+  }
+  if (__idHasImage(real)) return "image";
+  var rgb = null;
+  try { rgb = __idFillRgb(real.fillColor); } catch (_eFc) { rgb = null; }
+  if (!rgb) return null;
+  // The frame's own tint and opacity lighten its fill over white paper (a "Black 20%" placeholder is light grey).
+  var keep = 1;
+  try {
+    var ft = Number(real.fillTint);
+    if (ft >= 0 && ft < 100) keep *= ft / 100;
+  } catch (_eTn) {}
+  try {
+    var op = Number(real.transparencySettings.blendingSettings.opacity);
+    if (op >= 0 && op < 100) keep *= op / 100;
+  } catch (_eOp) {}
+  if (keep < 1) rgb = [255 - (255 - rgb[0]) * keep, 255 - (255 - rgb[1]) * keep, 255 - (255 - rgb[2]) * keep];
+  return { rgb: rgb, id: real.id };
+}
+
+function __idLayoutChecks(doc, params, issues) {
+  var tol = __ID_TOL[params.units || "mm"] || 0.5;
+  var dp = doc.documentPreferences;
+  var bleed = Number(dp.documentBleedTopOffset) || 0;
+  var maxItems = 400;
+  for (var pg = 0; pg < doc.pages.length; pg++) {
+    var page = doc.pages[pg];
+    var pb = page.bounds; // [top, left, bottom, right] from the page origin
+    var W = pb[3] - pb[1], H = pb[2] - pb[0];
+    var mp = page.marginPreferences;
+    var mL = Number(mp.left), mR = Number(mp.right);
+    try {
+      if (page.side === PageSideOptions.LEFT_HAND) {
+        mL = Number(mp.right);
+        mR = Number(mp.left);
+      }
+    } catch (_eS) {}
+    var mT = Number(mp.top), mB = Number(mp.bottom);
+    // column edges of the live area
+    var cols = [];
+    var nCol = Math.max(1, Number(mp.columnCount) || 1);
+    var gut = Number(mp.columnGutter) || 0;
+    var colW = (W - mL - mR - gut * (nCol - 1)) / nCol;
+    for (var c = 0; c < nCol; c++) {
+      cols.push(mL + c * (colW + gut));
+      cols.push(mL + c * (colW + gut) + colW);
+    }
+    var items = __idStackOrder(page, page.pageItems.everyItem().getElements());
+    if (items.length > maxItems) items = items.slice(0, maxItems);
+    var boxes = [];
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      try {
+        if (!it.visible || (it.itemLayer && !it.itemLayer.visible)) continue;
+      } catch (_eV) {}
+      var g = it.geometricBounds;
+      boxes.push({ item: it, g: g, type: __idTypeName(it) });
+    }
+    var pageNo = String(page.name);
+    // One line per page for the many-frame findings (a magazine has dozens): ids listed, not one issue each.
+    var offGridIds = [], overImageIds = [];
+    for (var b = 0; b < boxes.length; b++) {
+      var B = boxes[b], gb = B.g;
+      // [edge, distance from the page edge (inward positive), margin, how far the item reaches inward from that edge]
+      var edges = [
+        ["left", gb[1], mL, gb[3]],
+        ["top", gb[0], mT, gb[2]],
+        ["right", W - gb[3], mR, W - gb[1]],
+        ["bottom", H - gb[2], mB, H - gb[0]]
+      ];
+      for (var e = 0; e < edges.length; e++) {
+        var d = edges[e][1];
+        // an item that stays inside the margin band (page number, running head, side note) is fine
+        var crosses = edges[e][3] > edges[e][2] + tol;
+        if (d > tol && d < edges[e][2] - tol && crosses) {
+          issues.push({ type: "insideMargin", severity: "warning", page: pageNo, frameId: B.item.id, edge: edges[e][0],
+            detail: "Edge sits between the page edge and the margin: move it to the margin or take it to the bleed." });
+        } else if (bleed > tol && d < -tol && d > -bleed + tol) {
+          issues.push({ type: "partialBleed", severity: "warning", page: pageNo, frameId: B.item.id, edge: edges[e][0],
+            detail: "Edge passes the page edge but stops short of the bleed: extend it to the bleed line." });
+        }
+      }
+      if (B.type === "TextFrame" && nCol > 1) {
+        var onCol = false;
+        for (var cc = 0; cc < cols.length; cc++) if (Math.abs(gb[1] - cols[cc]) <= tol) onCol = true;
+        if (!onCol && gb[1] > mL + tol && gb[3] < W - mR + tol) offGridIds.push(B.item.id);
+      }
+    }
+    // overlaps (index 0 is the front-most item)
+    for (var a1 = 0; a1 < boxes.length; a1++) {
+      for (var a2 = a1 + 1; a2 < boxes.length; a2++) {
+        var A = boxes[a1], C = boxes[a2];
+        var ix = Math.min(A.g[3], C.g[3]) - Math.max(A.g[1], C.g[1]);
+        var iy = Math.min(A.g[2], C.g[2]) - Math.max(A.g[0], C.g[0]);
+        if (ix <= tol || iy <= tol) continue;
+        if (A.type === "TextFrame" && C.type === "TextFrame" && String(A.item.contents) !== "" && String(C.item.contents) !== "") {
+          issues.push({ type: "textOverlap", severity: "warning", page: pageNo, frameIds: [A.item.id, C.item.id], detail: "Two text frames overlap." });
+        } else if (A.type === "TextFrame" && __idHasImage(C.item)) {
+          overImageIds.push(A.item.id);
+        }
+      }
+    }
+    if (offGridIds.length) {
+      issues.push({ type: "offGrid", severity: "info", page: pageNo, frames: offGridIds.length, frameIds: offGridIds.slice(0, 20),
+        detail: offGridIds.length + " text frame(s) start between columns: snap the left edges to a column (fine in a free layout on a finer grid)." });
+    }
+    if (overImageIds.length) {
+      issues.push({ type: "textOverImage", severity: "info", page: pageNo, frames: overImageIds.length, frameIds: overImageIds.slice(0, 20),
+        detail: overImageIds.length + " text frame(s) over a picture: check the contrast by eye (not measured)." });
+    }
+    // contrast of text against what is behind it
+    for (var t = 0; t < boxes.length; t++) {
+      var T = boxes[t];
+      if (T.type !== "TextFrame" || String(T.item.contents) === "") continue;
+      var txt = null, size = 12, bold = false;
+      try {
+        var ch = T.item.characters[0];
+        txt = __idFillRgb(ch.fillColor);
+        size = Number(ch.pointSize) || 12;
+        bold = /bold|black|heavy|semibold/i.test(String(ch.fontStyle));
+      } catch (_eT) {}
+      if (!txt) continue;
+      var bg = null;
+      try { bg = __idFillRgb(T.item.fillColor); } catch (_eTf) {}
+      var behind = "frame";
+      if (!bg) {
+        behind = "paper";
+        bg = [255, 255, 255];
+        var cx = (T.g[1] + T.g[3]) / 2, cy = (T.g[0] + T.g[2]) / 2;
+        var found = false;
+        for (var u = t + 1; u < boxes.length && !found; u++) {
+          var U = boxes[u];
+          if (cx < U.g[1] || cx > U.g[3] || cy < U.g[0] || cy > U.g[2]) continue;
+          var hit = __idFillBehind(U.item, cx, cy);
+          if (hit === "image") { bg = null; found = true; }
+          else if (hit) { bg = hit.rgb; behind = "item " + hit.id; found = true; }
+        }
+        if (!found) {
+          // Nothing on the page: the parent page's own items sit behind everything.
+          try {
+            var mItems = page.masterPageItems;
+            for (var mu = 0; mu < mItems.length && !found; mu++) {
+              var mg = mItems[mu].geometricBounds;
+              if (cx < mg[1] || cx > mg[3] || cy < mg[0] || cy > mg[2]) continue;
+              var mhit = __idFillBehind(mItems[mu], cx, cy);
+              if (mhit === "image") { bg = null; found = true; }
+              else if (mhit) { bg = mhit.rgb; behind = "parent page item " + mhit.id; found = true; }
+            }
+          } catch (_eMp) {}
+        }
+      }
+      if (!bg) continue;
+      var ratio = __idContrast(txt, bg);
+      var need = size >= 18 || (bold && size >= 14) ? 3 : 4.5;
+      if (ratio < need) {
+        issues.push({ type: "lowContrast", severity: "warning", page: pageNo, frameId: T.item.id, ratio: Math.round(ratio * 100) / 100, needed: need,
+          behind: behind, text: String(T.item.contents).substring(0, 40) });
+      }
+    }
+  }
+}
+
 function __idDispatch(action, params, _options) {
   if (action === "adobe.ping") {
     return { pong: true, app: "indesign", version: String(app.version), documents: app.documents.length };
+  }
+  if (action === "adobe.history") {
+    // jradb_history: list / undo / redo / revertTo on the app's own history (sent without an undo wrapper).
+    var hOp = params.operation || "list";
+    var hSteps = Math.max(1, Math.min(50, Number(params.steps) || 1));
+    if (app.documents.length === 0) __mcpFail("NO_DOCUMENT", "No open InDesign document.");
+    var hDoc = app.activeDocument;
+    if (hOp === "revertTo") __mcpFail("UNSUPPORTED", "InDesign: use operation 'undo' with steps (count them in 'list').");
+    var hDone = 0;
+    if (hOp === "undo" || hOp === "redo") {
+      for (var hi = 0; hi < hSteps; hi++) {
+        var hAvail = hOp === "undo" ? hDoc.undoHistory.length : hDoc.redoHistory.length;
+        if (!hAvail) break;
+        if (hOp === "undo") hDoc.undo();
+        else hDoc.redo();
+        hDone++;
+      }
+    }
+    var hU = [];
+    var hR = [];
+    try {
+      hU = hDoc.undoHistory;
+      hR = hDoc.redoHistory;
+    } catch (_eHl) {}
+    var hUndo = [];
+    var hRedo = [];
+    for (var hu = 0; hu < hU.length && hu < 40; hu++) hUndo.push(String(hU[hu]));
+    for (var hr = 0; hr < hR.length && hr < 40; hr++) hRedo.push(String(hR[hr]));
+    return { app: "indesign", document: hDoc.name, operation: hOp, steps: hDone, undoable: hUndo, redoable: hRedo };
   }
   if (action === "adobe.checkpoint") {
     if (app.documents.length === 0) throw new Error("No open InDesign document to checkpoint.");
@@ -782,6 +1058,10 @@ function __idDispatch(action, params, _options) {
       return { saved: true, filePath: String(dd.fullName.fsName) };
     }
     if (op === "close") {
+      // never throw away work silently: unsaved changes need save or discardChanges
+      if (params.save !== true && params.discardChanges !== true && dd.modified === true) {
+        __mcpFail("UNSAVED_CHANGES", "'" + dd.name + "' has unsaved changes. Pass save: true to save, or discardChanges: true to close without saving.");
+      }
       dd.close(params.save === true ? SaveOptions.YES : SaveOptions.NO);
       return { closed: true };
     }
@@ -1737,6 +2017,406 @@ function __idDispatch(action, params, _options) {
     throw new Error("Unknown layer operation '" + opL + "'.");
   }
 
+  if (action === "id.analyzeReference") {
+    // Reads a reference layout (a magazine, report or brochure template, .indd / .indt / .idml) and describes how it is
+    // built: format and grid, parent pages, the type hierarchy actually used (by characters set, not by the style
+    // list), colours by use, and the rhythm of every spread (picture / text / white). Optional: JPG previews of the
+    // spreads, a kit file (fonts and colours by role) that the recipes of every app accept, and the styles loaded
+    // into another open document.
+    var arDoc = null, arOpened = false;
+    if (params.filePath) {
+      var arF = new File(String(params.filePath));
+      if (!arF.exists) __mcpFail("FILE_NOT_FOUND", "File not found: " + params.filePath);
+      for (var ad = 0; ad < app.documents.length; ad++) {
+        try {
+          if (app.documents[ad].saved && app.documents[ad].fullName.fsName === arF.fsName) arDoc = app.documents[ad];
+        } catch (_eAd) {}
+      }
+      if (!arDoc) {
+        // A template opens as an untitled copy; no window, closed again at the end.
+        arDoc = app.open(arF, false);
+        arOpened = true;
+      }
+    } else {
+      arDoc = __idRequireDoc();
+    }
+    var arWarn = [];
+    // Measures in mm whatever units the call asked for; type converted to pt below.
+    var arPrevUnit = app.scriptPreferences.measurementUnit;
+    app.scriptPreferences.measurementUnit = MeasurementUnits.MILLIMETERS;
+    var r1 = function (n) { return Math.round(n * 10) / 10; };
+    var toPt = function (mm) { return r1(mm * 72 / 25.4); };
+    var colourHex = function (sw) {
+      // Approximate screen colour of a swatch (process CMYK converted without a profile).
+      try {
+        if (!sw || !sw.isValid) return null;
+        var nm = String(sw.name);
+        if (nm === "None" || nm === "Nenhum") return null;
+        if (nm === "Paper" || nm === "Papel") return "#FFFFFF";
+        var base = sw;
+        if (sw.hasOwnProperty("baseColor")) base = sw.baseColor; // tints
+        if (!base.hasOwnProperty("colorValue")) return null;
+        var v = base.colorValue, sp = base.space;
+        var rgb;
+        if (sp === ColorSpace.RGB) rgb = [v[0], v[1], v[2]];
+        else if (sp === ColorSpace.CMYK) {
+          var k = v[3] / 100;
+          rgb = [255 * (1 - v[0] / 100) * (1 - k), 255 * (1 - v[1] / 100) * (1 - k), 255 * (1 - v[2] / 100) * (1 - k)];
+        } else if (sp === ColorSpace.LAB) {
+          var L = v[0], A = v[1], B = v[2];
+          var fy = (L + 16) / 116, fx = fy + A / 500, fz = fy - B / 200;
+          var cv = function (t) { return t * t * t > 0.008856 ? t * t * t : (t - 16 / 116) / 7.787; };
+          var X = 0.9505 * cv(fx), Y = cv(fy), Z = 1.089 * cv(fz);
+          var lin = [3.2406 * X - 1.5372 * Y - 0.4986 * Z, -0.9689 * X + 1.8758 * Y + 0.0415 * Z, 0.0557 * X - 0.204 * Y + 1.057 * Z];
+          rgb = [];
+          for (var li = 0; li < 3; li++) {
+            var c = lin[li] <= 0.0031308 ? 12.92 * lin[li] : 1.055 * Math.pow(lin[li], 1 / 2.4) - 0.055;
+            rgb.push(255 * c);
+          }
+        } else return null;
+        if (sw.hasOwnProperty("tintValue") && sw.tintValue >= 0 && sw.tintValue < 100) {
+          for (var ti2 = 0; ti2 < 3; ti2++) rgb[ti2] = 255 - (255 - rgb[ti2]) * sw.tintValue / 100;
+        }
+        var hx = "#";
+        for (var hi = 0; hi < 3; hi++) {
+          var cc = Math.max(0, Math.min(255, Math.round(rgb[hi])));
+          hx += (cc < 16 ? "0" : "") + cc.toString(16).toUpperCase();
+        }
+        return hx;
+      } catch (_eHx) {
+        return null;
+      }
+    };
+    try {
+      try {
+        arDoc.viewPreferences.rulerOrigin = arOpened ? RulerOrigin.PAGE_ORIGIN : arDoc.viewPreferences.rulerOrigin;
+      } catch (_eRo) {}
+      var adp = arDoc.documentPreferences;
+      var pgW = Number(adp.pageWidth), pgH = Number(adp.pageHeight);
+      var rep = {
+        document: String(arDoc.name),
+        source: params.filePath ? String(params.filePath) : (arDoc.saved ? String(arDoc.fullName.fsName) : null),
+        format: { widthMm: r1(pgW), heightMm: r1(pgH), pages: arDoc.pages.length, spreads: arDoc.spreads.length, facingPages: adp.facingPages },
+        grid: {},
+        parents: [],
+        type: { styles: [], fonts: [], missingFonts: [] },
+        colours: [],
+        spreads: [],
+        images: {},
+        styles: { paragraph: arDoc.allParagraphStyles.length, character: arDoc.allCharacterStyles.length, object: arDoc.allObjectStyles.length, table: arDoc.allTableStyles.length },
+        warnings: arWarn
+      };
+      try {
+        rep.format.bleedMm = r1(Number(adp.documentBleedTopOffset));
+      } catch (_eBl) {}
+      // Grid: margins and columns as most pages have them.
+      var mKeys = {};
+      for (var gp = 0; gp < arDoc.pages.length; gp++) {
+        var mp = arDoc.pages[gp].marginPreferences;
+        var mk = [r1(mp.top), r1(mp.bottom), r1(mp.left), r1(mp.right), mp.columnCount, r1(mp.columnGutter)].join("|");
+        mKeys[mk] = (mKeys[mk] || 0) + 1;
+      }
+      var bestM = null, bestN = 0;
+      for (var mk2 in mKeys) if (mKeys.hasOwnProperty(mk2) && mKeys[mk2] > bestN) { bestN = mKeys[mk2]; bestM = mk2; }
+      if (bestM) {
+        var mv = bestM.split("|");
+        rep.grid = { marginsMm: { top: Number(mv[0]), bottom: Number(mv[1]), inside: Number(mv[2]), outside: Number(mv[3]) }, columns: Number(mv[4]), gutterMm: Number(mv[5]), pagesWithThisGrid: bestN, otherGrids: 0 };
+        for (var mk3 in mKeys) if (mKeys.hasOwnProperty(mk3) && mk3 !== bestM) rep.grid.otherGrids++;
+        var colW = (pgW - Number(mv[2]) - Number(mv[3]) - (Number(mv[4]) - 1) * Number(mv[5])) / Number(mv[4]);
+        rep.grid.columnWidthMm = r1(colW);
+      }
+      try {
+        var gpf = arDoc.gridPreferences;
+        rep.grid.baselineMm = r1(Number(gpf.baselineDivision));
+        rep.grid.baselinePt = toPt(Number(gpf.baselineDivision));
+      } catch (_eGr) {}
+      for (var ms = 0; ms < arDoc.masterSpreads.length; ms++) {
+        var msp = arDoc.masterSpreads[ms];
+        var used = 0;
+        for (var up = 0; up < arDoc.pages.length; up++) {
+          try {
+            if (arDoc.pages[up].appliedMaster && arDoc.pages[up].appliedMaster.id === msp.id) used++;
+          } catch (_eUm) {}
+        }
+        rep.parents.push({ name: String(msp.name), pages: msp.pages.length, items: msp.allPageItems.length, textFrames: msp.textFrames.length, usedBy: used, basedOn: msp.appliedMaster ? String(msp.appliedMaster.name) : null });
+      }
+      // Type actually used: every paragraph, weighted by its characters.
+      var byStyle = {}, totalChars = 0, colourUse = {};
+      var addColour = function (sw, weight, role) {
+        var hx = colourHex(sw);
+        if (!hx) return;
+        var key = hx;
+        if (!colourUse[key]) colourUse[key] = { hex: hx, swatch: String(sw.name), text: 0, fill: 0 };
+        colourUse[key][role] += weight;
+      };
+      var paraBudget = typeof params.maxParagraphs === "number" ? params.maxParagraphs : 6000, seen = 0;
+      for (var st = 0; st < arDoc.stories.length && seen < paraBudget; st++) {
+        var story = arDoc.stories[st];
+        var ps;
+        try {
+          ps = story.paragraphs.everyItem();
+          var nP = story.paragraphs.length;
+          if (!nP) continue;
+          // everyItem() gives one value (not a list) when the story has one paragraph.
+          var arr = function (v) { return nP === 1 || !(v instanceof Array) ? [v] : v; };
+          // ...and each entry may itself be a list (one value per text run): the first run stands for the paragraph.
+          var one = function (v) { return v instanceof Array ? v[0] : v; };
+          var aStyle = arr(ps.appliedParagraphStyle), aSize = arr(ps.pointSize), aLead = arr(ps.leading), aFont = arr(ps.appliedFont), aText = arr(ps.contents),
+            aTrack = arr(ps.tracking), aJust = arr(ps.justification), aCaps = arr(ps.capitalization), aFill = arr(ps.fillColor), aSpB = arr(ps.spaceBefore), aSpA = arr(ps.spaceAfter);
+        } catch (_eEv) {
+          continue;
+        }
+        for (var pi = 0; pi < aStyle.length && seen < paraBudget; pi++, seen++) {
+          var txt = String(one(aText[pi]) || "");
+          var n = txt.replace(/\s+/g, "").length;
+          if (!n) continue;
+          totalChars += n;
+          var sName = "";
+          try { sName = String(one(aStyle[pi]).name); } catch (_eSn) {}
+          var fName = "", fPs = "";
+          try {
+            var fo = one(aFont[pi]);
+            if (typeof fo === "string") fName = fo.replace(/\t/g, " ");
+            else { fName = String(fo.name).replace(/\t/g, " "); fPs = String(fo.postscriptName); }
+          } catch (_eFn) {}
+          var size = toPt(Number(one(aSize[pi])));
+          var lv = one(aLead[pi]);
+          var lead = lv === Leading.AUTO || String(lv) === String(Leading.AUTO) ? "auto" : toPt(Number(lv));
+          var key2 = sName + "|" + fName + "|" + size;
+          if (!byStyle[key2]) {
+            var just = String(one(aJust[pi])).replace(/_ALIGN$|_JUSTIFIED$/, "").toLowerCase();
+            var capV = String(one(aCaps[pi]));
+            byStyle[key2] = { style: sName, font: fName, postscript: fPs, sizePt: size, leadingPt: lead, tracking: Number(one(aTrack[pi])), align: just, caps: capV === String(Capitalization.ALL_CAPS) || capV === String(Capitalization.CAP_TO_SMALL_CAP) ? "maiusculas" : "normal", spaceBeforeMm: r1(Number(one(aSpB[pi]))), spaceAfterMm: r1(Number(one(aSpA[pi]))), colour: colourHex(one(aFill[pi])), chars: 0, paragraphs: 0, sample: txt.replace(/[\r\n\t]+/g, " ").slice(0, 60) };
+          }
+          byStyle[key2].chars += n;
+          byStyle[key2].paragraphs++;
+          addColour(one(aFill[pi]), n, "text");
+        }
+      }
+      if (seen >= paraBudget) arWarn.push("Read the first " + paraBudget + " paragraphs only (maxParagraphs).");
+      var list = [];
+      for (var k3 in byStyle) if (byStyle.hasOwnProperty(k3)) list.push(byStyle[k3]);
+      list.sort(function (a, b) { return b.chars - a.chars; });
+      var body = list.length ? list[0] : null;
+      for (var li2 = 0; li2 < list.length; li2++) {
+        var e = list[li2];
+        e.share = totalChars ? Math.round(e.chars * 1000 / totalChars) / 10 : 0;
+        if (body) {
+          var ratio = e.sizePt / body.sizePt;
+          e.role = e === body ? "corpo" : (ratio >= 2.2 ? "titulo" : (ratio >= 1.35 ? "subtitulo" : (ratio >= 0.97 ? "texto" : "legenda")));
+        }
+      }
+      var byRole = function (role) {
+        var best = null;
+        for (var q = 0; q < list.length; q++) if (list[q].role === role && (!best || list[q].sizePt > best.sizePt || (list[q].sizePt === best.sizePt && list[q].chars > best.chars))) best = list[q];
+        return best;
+      };
+      rep.type.styles = list.slice(0, typeof params.maxStyles === "number" ? params.maxStyles : 25);
+      rep.type.totalChars = totalChars;
+      if (body) {
+        var title = byRole("titulo") || byRole("subtitulo");
+        rep.type.body = { font: body.font, sizePt: body.sizePt, leadingPt: body.leadingPt, align: body.align };
+        if (title) rep.type.scale = Math.round(title.sizePt / body.sizePt * 100) / 100;
+        if (rep.grid.columnWidthMm) rep.type.charsPerLine = Math.round(toPt(rep.grid.columnWidthMm) / (body.sizePt * 0.48));
+      }
+      for (var fi = 0; fi < arDoc.fonts.length; fi++) {
+        var ft = arDoc.fonts[fi];
+        var stt = String(ft.status);
+        var row = { name: String(ft.name).replace(/\t/g, " "), postscript: String(ft.postscriptName), status: stt === String(FontStatus.INSTALLED) ? "instalada" : (stt === String(FontStatus.NOT_AVAILABLE) ? "faltando" : (stt === String(FontStatus.SUBSTITUTED) ? "substituida" : stt.toLowerCase())) };
+        rep.type.fonts.push(row);
+        if (row.status !== "instalada") rep.type.missingFonts.push(row.name);
+      }
+      if (rep.type.missingFonts.length) arWarn.push(rep.type.missingFonts.length + " font(s) are not installed: " + rep.type.missingFonts.join(", ") + ". Activate them (Adobe Fonts) or the analysis of sizes still holds but the look will differ.");
+      // Rhythm, spread by spread: share of picture, text and shapes; full-bleed pictures; empty picture frames.
+      var imgCount = 0, imgEmpty = 0, lowPpi = [], linksMissing = 0;
+      try {
+        for (var lk = 0; lk < arDoc.links.length; lk++) if (arDoc.links[lk].status === LinkStatus.LINK_MISSING) linksMissing++;
+      } catch (_eLk) {}
+      var maxSpreads = typeof params.maxSpreads === "number" ? params.maxSpreads : 80;
+      var clipArea = function (b, sb) {
+        var t = Math.max(b[0], sb[0]), l = Math.max(b[1], sb[1]), bt = Math.min(b[2], sb[2]), r = Math.min(b[3], sb[3]);
+        return bt > t && r > l ? (bt - t) * (r - l) : 0;
+      };
+      for (var sp = 0; sp < arDoc.spreads.length && sp < maxSpreads; sp++) {
+        var spr = arDoc.spreads[sp];
+        var sb = null, names = [];
+        for (var pp = 0; pp < spr.pages.length; pp++) {
+          var pb = spr.pages[pp].bounds;
+          names.push(String(spr.pages[pp].name));
+          sb = sb ? [Math.min(sb[0], pb[0]), Math.min(sb[1], pb[1]), Math.max(sb[2], pb[2]), Math.max(sb[3], pb[3])] : [pb[0], pb[1], pb[2], pb[3]];
+        }
+        if (!sb) continue;
+        var sArea = (sb[2] - sb[0]) * (sb[3] - sb[1]);
+        var pic = 0, text = 0, shape = 0, full = 0, tChars = 0, bigType = 0, empty = 0, nPic = 0, nText = 0;
+        var items = spr.allPageItems;
+        for (var it = 0; it < items.length; it++) {
+          var item = items[it];
+          var ctor = item.constructor.name;
+          if (ctor === "Image" || ctor === "PDF" || ctor === "EPS" || ctor === "ImportedPage" || ctor === "Group" || ctor === "Graphic" || ctor === "PICT" || ctor === "WMF") continue;
+          var gb;
+          try { gb = item.geometricBounds; } catch (_eGb) { continue; }
+          var a = clipArea(gb, sb);
+          if (!a) continue;
+          if (ctor === "TextFrame") {
+            nText++;
+            text += a;
+            var cl = 0;
+            try { cl = String(item.contents).replace(/\s+/g, "").length; } catch (_eCt) {}
+            tChars += cl;
+            try {
+              if (body && cl && cl < 120 && item.characters.length && toPt(Number(item.characters[0].pointSize)) >= body.sizePt * 2.2) bigType++;
+            } catch (_eBt) {}
+            continue;
+          }
+          var hasG = false;
+          try { hasG = item.allGraphics.length > 0; } catch (_eAg) {}
+          var isPicFrame = false;
+          try { isPicFrame = item.contentType === ContentType.GRAPHIC_TYPE; } catch (_eCtp) {}
+          if (hasG || isPicFrame) {
+            nPic++;
+            pic += a;
+            if (!hasG) { empty++; imgEmpty++; }
+            else {
+              imgCount++;
+              try {
+                var ppi = item.allGraphics[0].effectivePpi;
+                if (ppi && ppi[0] && ppi[0] < 200) lowPpi.push(names.join("-") + ": " + Math.round(ppi[0]) + " ppi");
+              } catch (_ePpi) {}
+            }
+            for (var pq = 0; pq < spr.pages.length; pq++) {
+              var pgb = spr.pages[pq].bounds;
+              if (gb[0] <= pgb[0] + 1 && gb[1] <= pgb[1] + 1 && gb[2] >= pgb[2] - 1 && gb[3] >= pgb[3] - 1) { full++; break; }
+            }
+            continue;
+          }
+          var hasFill = false;
+          try { hasFill = item.fillColor && item.fillColor.isValid && String(item.fillColor.name) !== "None" && String(item.fillColor.name) !== "Nenhum"; } catch (_eFc) {}
+          if (hasFill) {
+            // Paper-coloured backgrounds count as white space, but still as a colour in use.
+            var fillNm = String(item.fillColor.name);
+            if (fillNm !== "Paper" && fillNm !== "Papel") shape += a;
+            addColour(item.fillColor, a, "fill");
+          }
+        }
+        var pct = function (x) { return Math.min(100, Math.round(x * 100 / sArea)); };
+        var pP = pct(pic), pT = pct(text), pS = pct(shape);
+        var kind = full ? "foto sangrada" : (bigType && pP >= 30 ? "abertura" : (pT >= 40 && pP < 25 ? "texto corrido" : (pP >= 55 ? "foto" : (nPic >= 4 ? "grade de fotos" : "misto"))));
+        if (sp === 0) kind = "capa";
+        rep.spreads.push({ spread: sp + 1, pages: names.join("-"), parent: spr.pages[0].appliedMaster ? String(spr.pages[0].appliedMaster.name) : null, kind: kind, picturePct: pP, textPct: pT, shapePct: pS, whitePct: Math.max(0, 100 - pP - pT - pS), pictures: nPic, emptyPictureFrames: empty, textFrames: nText, chars: tChars, bigType: bigType });
+      }
+      if (arDoc.spreads.length > maxSpreads) arWarn.push("Rhythm read for the first " + maxSpreads + " spreads only (maxSpreads).");
+      rep.images = { placed: imgCount, emptyFrames: imgEmpty, missingLinks: linksMissing, lowResolution: lowPpi.slice(0, 12) };
+      var kinds = {};
+      for (var kk = 0; kk < rep.spreads.length; kk++) kinds[rep.spreads[kk].kind] = (kinds[rep.spreads[kk].kind] || 0) + 1;
+      rep.rhythm = kinds;
+      var avg = function (f) { var s = 0; for (var z = 0; z < rep.spreads.length; z++) s += rep.spreads[z][f]; return rep.spreads.length ? Math.round(s / rep.spreads.length) : 0; };
+      rep.average = { picturePct: avg("picturePct"), textPct: avg("textPct"), whitePct: avg("whitePct") };
+      // Colours by use (text weighted by characters, fills by area); white paper and plain black text are kept but marked.
+      var cl2 = [];
+      for (var ck in colourUse) if (colourUse.hasOwnProperty(ck)) cl2.push(colourUse[ck]);
+      var totT = 0, totF = 0;
+      for (var c1 = 0; c1 < cl2.length; c1++) { totT += cl2[c1].text; totF += cl2[c1].fill; }
+      for (var c2 = 0; c2 < cl2.length; c2++) {
+        cl2[c2].textPct = totT ? Math.round(cl2[c2].text * 100 / totT) : 0;
+        cl2[c2].fillPct = totF ? Math.round(cl2[c2].fill * 100 / totF) : 0;
+        delete cl2[c2].text;
+        delete cl2[c2].fill;
+      }
+      cl2.sort(function (a, b) { return (b.textPct + b.fillPct) - (a.textPct + a.fillPct); });
+      rep.colours = cl2.slice(0, 12);
+      // Kit by role: the fonts and colours a recipe needs to make a piece "in the style of this reference".
+      var lum = function (hx) { var r = parseInt(hx.substr(1, 2), 16), g = parseInt(hx.substr(3, 2), 16), b = parseInt(hx.substr(5, 2), 16); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
+      var sat = function (hx) { var r = parseInt(hx.substr(1, 2), 16), g = parseInt(hx.substr(3, 2), 16), b = parseInt(hx.substr(5, 2), 16); var mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx ? (mx - mn) / mx : 0; };
+      var textCol = body && body.colour ? body.colour : "#1A1A1A";
+      var accent = null, surface = null;
+      for (var c3 = 0; c3 < cl2.length; c3++) {
+        var h = cl2[c3].hex;
+        if (!surface && h !== "#FFFFFF" && h !== textCol && cl2[c3].fillPct >= 5) surface = h;
+      }
+      for (var c5 = 0; c5 < cl2.length; c5++) {
+        var h5 = cl2[c5].hex;
+        if (sat(h5) > 0.35 && lum(h5) > 0.12 && lum(h5) < 0.92 && h5 !== surface) { accent = h5; break; }
+      }
+      if (!accent && surface && sat(surface) > 0.35) accent = surface;
+      var titleSt = byRole("titulo") || byRole("subtitulo") || body;
+      var capSt = byRole("legenda") || body;
+      var second = null;
+      for (var c4 = 0; c4 < list.length; c4++) if (list[c4].role === "legenda" && list[c4].colour && list[c4].colour !== textCol) { second = list[c4].colour; break; }
+      rep.kit = {
+        nome: "Referencia " + (params.filePath ? new File(String(params.filePath)).displayName : String(arDoc.name)).replace(/\.[^.]+$/, ""),
+        cores: [
+          { nome: "Papel", hex: "#FFFFFF", uso: "fundo" },
+          { nome: "Superficie", hex: surface || "#F2F2F2", uso: "superficie" },
+          { nome: "Texto", hex: textCol, uso: "texto" },
+          { nome: "Texto secundario", hex: second || textCol, uso: "texto-secundario" },
+          { nome: "Destaque", hex: accent || textCol, uso: "destaque" }
+        ],
+        tipos: {}
+      };
+      if (titleSt) rep.kit.tipos.titulo = { postscript: titleSt.postscript, familia: titleSt.font };
+      if (body) rep.kit.tipos.corpo = { postscript: body.postscript, familia: body.font };
+      if (capSt) rep.kit.tipos.rotulo = { postscript: capSt.postscript, familia: capSt.font };
+      if (params.kitPath) {
+        var kf = __mcpPrepareOutputFile(String(params.kitPath));
+        kf.encoding = "UTF-8";
+        kf.open("w");
+        kf.write(JSON.stringify(rep.kit));
+        kf.close();
+        rep.kitPath = kf.fsName;
+      }
+      // JPG of each spread, so the layout can be looked at (72-150 ppi).
+      if (params.previewFolder) {
+        var pfd = new Folder(String(params.previewFolder));
+        if (!pfd.exists) pfd.create();
+        var jp = app.jpegExportPreferences;
+        var keep = { spread: jp.exportingSpread, range: jp.jpegExportRange, page: jp.pageString, res: jp.exportResolution, q: jp.jpegQuality };
+        try {
+          jp.exportingSpread = true;
+          jp.jpegExportRange = ExportRangeOrAllPages.EXPORT_RANGE;
+          jp.exportResolution = typeof params.previewPpi === "number" ? params.previewPpi : 72;
+          jp.jpegQuality = JPEGOptionsQuality.MEDIUM;
+          var nPrev = Math.min(arDoc.spreads.length, typeof params.previewSpreads === "number" ? params.previewSpreads : 12);
+          rep.previews = [];
+          for (var px = 0; px < nPrev; px++) {
+            var spx = arDoc.spreads[px];
+            // Absolute page number ("+n"): page names repeat when sections restart the numbering.
+            jp.pageString = "+" + (spx.pages[0].documentOffset + 1);
+            var pfile = new File(pfd.fsName + "/espelho_" + (px < 9 ? "0" : "") + (px + 1) + ".jpg");
+            arDoc.exportFile(ExportFormat.JPG, pfile, false);
+            rep.previews.push(pfile.fsName);
+          }
+        } finally {
+          try {
+            jp.exportingSpread = keep.spread;
+            jp.jpegExportRange = keep.range;
+            jp.pageString = keep.page;
+            jp.exportResolution = keep.res;
+            jp.jpegQuality = keep.q;
+          } catch (_eJp) {}
+        }
+      }
+      // Styles of the reference into another open document (paragraph, character, object, table and cell styles).
+      if (params.importInto) {
+        var srcFile = params.filePath ? new File(String(params.filePath)) : (arDoc.saved ? arDoc.fullName : null);
+        if (!srcFile) __mcpFail("INVALID_PARAMS", "importInto needs the reference saved on disk: pass filePath.");
+        var tgt = __mcpFindDocument(String(params.importInto));
+        // Default keeps the target's own styles of the same name (no "- copy" duplicates); overwriteStyles replaces them.
+        var clash = params.overwriteStyles === true ? GlobalClashResolutionStrategy.LOAD_ALL_WITH_OVERWRITE : GlobalClashResolutionStrategy.DO_NOT_LOAD_THE_STYLE;
+        var before = tgt.allParagraphStyles.length + tgt.allCharacterStyles.length + tgt.allObjectStyles.length;
+        tgt.importStyles(ImportFormat.TEXT_STYLES_FORMAT, srcFile, clash);
+        try { tgt.importStyles(ImportFormat.OBJECT_STYLES_FORMAT, srcFile, clash); } catch (_eOs) {}
+        try { tgt.importStyles(ImportFormat.TABLE_AND_CELL_STYLES_FORMAT, srcFile, clash); } catch (_eTs) {}
+        rep.imported = { into: String(tgt.name), stylesAdded: tgt.allParagraphStyles.length + tgt.allCharacterStyles.length + tgt.allObjectStyles.length - before, clash: params.overwriteStyles === true ? "overwrite" : "keep" };
+      }
+      return rep;
+    } finally {
+      try { app.scriptPreferences.measurementUnit = arPrevUnit; } catch (_eMu) {}
+      if (arOpened && params.keepOpen !== true) {
+        try { arDoc.close(SaveOptions.NO); } catch (_eCl) {}
+      }
+    }
+  }
+
   if (action === "id.preflight") {
     var docPf = __idRequireDoc();
     var issues = [];
@@ -1768,6 +2448,7 @@ function __idDispatch(action, params, _options) {
         issues.push({ type: "emptyTextFrame", severity: "info", frameId: pi.id });
       }
     }
+    if (params.layoutChecks !== false) __idLayoutChecks(docPf, params, issues);
     var profileResult = null;
     if (params.profile) {
       try {
@@ -1899,7 +2580,7 @@ function __idDispatch(action, params, _options) {
     return { page: String(pageV.name), outputPath: written.fsName, previewBase64: __idEncodeFileToBase64(written), previewMimeType: "image/jpeg" };
   }
 
-  if (action === "id.recipe.flyer" || action === "id.recipe.catalog" || action === "id.recipe.manual") {
+  if (action === "id.recipe.flyer" || action === "id.recipe.catalog" || action === "id.recipe.manual" || action === "id.recipe.brand" || action === "id.recipe.presentation") {
     return __idRecipe(action, params);
   }
 
@@ -2125,6 +2806,8 @@ function __idRecipe(action, params) {
   try { layer.name = "Arte"; } catch (_eL) {}
   if (action === "id.recipe.flyer") return __idRecipeFlyer(doc, params, C, F, W, H, b, m, s, warnings);
   if (action === "id.recipe.manual") return __idRecipeManual(doc, params, C, F, W, H, b, m, s, warnings);
+  if (action === "id.recipe.brand") return __idRecipeBrand(doc, params, C, F, W, H, b, m, s, warnings);
+  if (action === "id.recipe.presentation") return __idRecipePresentation(doc, params, C, F, W, H, b, m, s, warnings);
   return __idRecipeCatalog(doc, params, C, F, W, H, b, m, s, warnings);
 }
 
@@ -2299,6 +2982,358 @@ function __idRecipeManual(doc, params, C, F, W, H, b, m, s, warnings) {
     report: report,
     warnings: warnings
   };
+}
+
+/** Brand guidelines (phase 6): cover, colours (HEX, RGB, CMYK, contrast), type, logo (backgrounds, clear space,
+ *  minimum size) and a page of what not to do. Built from the resolved brand kit; every style named "MM ...". */
+function __idRecipeBrand(doc, params, C, F, W, H, b, m, s, warnings) {
+  var name = String(params.brandName || "Marca");
+  // a light kit background makes a white cover: then the cover and the dark logo box use the accent colour
+  var coverFill = params.coverIsAccent ? C.accent : C.band;
+  var onCover = params.coverIsAccent ? C.onAccent : C.onBand;
+  var st = {
+    kicker: __idRecipeStyle(doc, "MM Chamada", { font: F.rotulo, size: 8 * s, leading: 1.2, color: C.text2, tracking: 120, caps: true, after: 3 * s }, warnings),
+    h1: __idRecipeStyle(doc, "MM Titulo", { font: F.titulo, size: 26 * s, leading: 1.05, color: C.text, after: 6 * s }, warnings),
+    h2: __idRecipeStyle(doc, "MM Subtitulo", { font: F.rotulo, size: 11 * s, leading: 1.2, color: C.text, after: 2 * s }, warnings),
+    body: __idRecipeStyle(doc, "MM Corpo", { font: F.corpo, size: 9 * s, leading: 1.45, color: C.text, after: 3 * s }, warnings),
+    small: __idRecipeStyle(doc, "MM Dados", { font: F.corpo, size: 7.5 * s, leading: 1.35, color: C.text2 }, warnings),
+    coverKicker: __idRecipeStyle(doc, "MM Capa Chamada", { font: F.rotulo, size: 10 * s, leading: 1.2, color: onCover, tracking: 160, caps: true, after: 6 * s }, warnings),
+    coverTitle: __idRecipeStyle(doc, "MM Capa Titulo", { font: F.titulo, size: 44 * s, leading: 1.0, color: onCover, after: 6 * s }, warnings),
+    coverSub: __idRecipeStyle(doc, "MM Capa Subtitulo", { font: F.corpo, size: 13 * s, leading: 1.3, color: onCover }, warnings),
+    specimen: __idRecipeStyle(doc, "MM Amostra", { font: F.titulo, size: 64 * s, leading: 1.0, color: C.text }, warnings),
+    folio: __idRecipeStyle(doc, "MM Numero", { font: F.rotulo, size: 7.5 * s, leading: 1.2, color: C.text2 }, warnings)
+  };
+  __idTrail("estilos");
+  var red = __idRecipeSwatch(doc, { name: "MM Proibido", values: params.intent === "web" ? [210, 40, 40] : [0, 90, 85, 0] });
+  var liveW = W - 2 * m, liveH = H - 2 * m;
+  var logoPath = params.logoPath ? String(params.logoPath) : null;
+  if (logoPath && !new File(logoPath).exists) {
+    warnings.push("logo n\u00E3o encontrado: " + logoPath + " (usei o nome da marca no lugar)");
+    logoPath = null;
+  }
+  if (!logoPath) warnings.push("sem logoPath: as p\u00E1ginas de logo usam o nome da marca como marca provis\u00F3ria");
+  var darkPath = params.logoDarkPath && new File(String(params.logoDarkPath)).exists ? String(params.logoDarkPath) : logoPath;
+  /** Logo (or the brand name as stand-in) inside rect, proportional; returns the frame. */
+  var putLogo = function (page, rect, file, onDark, nm) {
+    if (file) {
+      var fr = __idRecipeRect(page, nm, rect, "None");
+      fr.place(new File(file));
+      try { fr.fit(FitOptions.PROPORTIONALLY); } catch (_eP) {}
+      try { fr.fit(FitOptions.FRAME_TO_CONTENT); } catch (_eF) {}
+      // centre the fitted frame in the rect
+      var g = fr.geometricBounds;
+      var dx = rect.x + rect.width / 2 - (g[1] + g[3]) / 2, dy = rect.y + rect.height / 2 - (g[0] + g[2]) / 2;
+      fr.move(undefined, [dx, dy]);
+      return fr;
+    }
+    var t = __idRecipeFrame(page, nm, rect);
+    t.contents = name;
+    t.parentStory.paragraphs[0].applyParagraphStyle(st.h1, true);
+    t.parentStory.paragraphs[0].fillColor = onDark ? onCover : C.text;
+    t.parentStory.paragraphs[0].justification = Justification.CENTER_ALIGN;
+    t.parentStory.paragraphs[0].spaceAfter = 0;
+    t.textFramePreferences.verticalJustification = VerticalJustification.CENTER_ALIGN;
+    try { t.fit(FitOptions.FRAME_TO_CONTENT); } catch (_eT) {}
+    var g2 = t.geometricBounds;
+    t.move(undefined, [rect.x + rect.width / 2 - (g2[1] + g2[3]) / 2, rect.y + rect.height / 2 - (g2[0] + g2[2]) / 2]);
+    return t;
+  };
+  var header = function (page, num, kicker, title) {
+    var hf = __idRecipeFrame(page, "Titulo da pagina", { x: m, y: m, width: liveW, height: 30 * s });
+    __idRecipeFill(hf, [["Manual de marca \u00B7 " + name + " \u00B7 " + kicker, st.kicker], [title, st.h1]]);
+    try { hf.fit(FitOptions.FRAME_TO_CONTENT); } catch (_eH) {}
+    var ff = __idRecipeFrame(page, "Numero", { x: W - m - 20, y: H - m + 2, width: 20, height: 6 });
+    __idRecipeFill(ff, [[String(num), st.folio]]);
+    ff.parentStory.paragraphs[0].justification = Justification.RIGHT_ALIGN;
+    return hf.geometricBounds[2] + 6 * s;
+  };
+  var pages = doc.pages;
+
+  // 1. cover
+  var p1 = pages[0];
+  __idRecipeRect(p1, "Fundo da capa", { x: -b, y: -b, width: W + 2 * b, height: H + 2 * b }, coverFill);
+  putLogo(p1, { x: m, y: m, width: liveW * 0.35, height: liveH * 0.3 }, darkPath, true, "Logo da capa");
+  var ct = __idRecipeFrame(p1, "Titulo da capa", { x: m, y: H * 0.5, width: liveW * 0.8, height: H * 0.5 - m });
+  __idRecipeFill(ct, [["Manual de marca", st.coverKicker], [name, st.coverTitle], [params.tagline || "", st.coverSub], [params.version || "", st.coverSub]]);
+  ct.textFramePreferences.verticalJustification = VerticalJustification.BOTTOM_ALIGN;
+  __idTrail("capa");
+
+  // 2. colours
+  var p2 = pages[1];
+  var y2 = header(p2, 2, "Cores", "Cores da marca");
+  var cols = params.brandColors || [];
+  var gap = 5 * s;
+  var n = Math.max(1, cols.length);
+  var chipW = (liveW - gap * (n - 1)) / n;
+  var chipH = Math.min(liveH * 0.42, H - m - y2 - 45 * s);
+  for (var ci = 0; ci < cols.length; ci++) {
+    var c = cols[ci];
+    var x = m + ci * (chipW + gap);
+    var sw = __idRecipeSwatch(doc, { name: "MM " + c.label, values: params.intent === "web" ? c.rgb : c.cmyk });
+    var chip = __idRecipeRect(p2, "Cor " + c.label, { x: x, y: y2, width: chipW, height: chipH }, sw);
+    chip.strokeColor = C.text2;
+    chip.strokeWeight = "0.25pt";
+    var info = __idRecipeFrame(p2, "Dados " + c.label, { x: x, y: y2 + chipH + 3 * s, width: chipW, height: 40 * s });
+    __idRecipeFill(info, [
+      [c.label, st.h2],
+      [c.use || "", st.small],
+      ["HEX " + c.hex, st.body],
+      ["RGB " + c.rgb.join(" "), st.small],
+      ["CMYK " + c.cmyk.join(" ") + (c.official ? "" : " (convers\u00E3o autom\u00E1tica)"), st.small]
+    ]);
+  }
+  if (params.contrastNotes && params.contrastNotes.length) {
+    var cn = __idRecipeFrame(p2, "Contraste", { x: m, y: H - m - 14 * s, width: liveW, height: 14 * s });
+    __idRecipeFill(cn, [["Leitura: " + params.contrastNotes.join(" \u00B7 "), st.small]]);
+  }
+  __idTrail("cores");
+
+  // 3. type
+  var p3 = pages[2];
+  var y3 = header(p3, 3, "Tipografia", "Tipografia");
+  var roles = [["titulo", "T\u00EDtulos", F.titulo], ["corpo", "Texto corrido", F.corpo], ["rotulo", "R\u00F3tulos e destaques", F.rotulo]];
+  var colW3 = (liveW - 2 * gap) / 3;
+  for (var ri = 0; ri < roles.length; ri++) {
+    var rx = m + ri * (colW3 + gap);
+    var sp = __idRecipeFrame(p3, "Amostra " + roles[ri][0], { x: rx, y: y3, width: colW3, height: 30 * s });
+    __idRecipeFill(sp, [["Aa", st.specimen]]);
+    var f = __idFindFont(roles[ri][2]);
+    if (f) sp.parentStory.paragraphs[0].appliedFont = f;
+    var tx = __idRecipeFrame(p3, "Uso " + roles[ri][0], { x: rx, y: y3 + 32 * s, width: colW3, height: 40 * s });
+    __idRecipeFill(tx, [[roles[ri][1], st.h2], [String(roles[ri][2]), st.small], ["ABCDEFGHIJKLMNOPQRSTUVWXYZ\rabcdefghijklmnopqrstuvwxyz\r0123456789 !?&@", st.body]]);
+    // the character set spans three paragraphs: all of them in the role's font
+    if (f) for (var pf = 2; pf < tx.parentStory.paragraphs.length; pf++) tx.parentStory.paragraphs[pf].appliedFont = f;
+  }
+  var hy = __idRecipeFrame(p3, "Hierarquia", { x: m, y: y3 + 78 * s, width: liveW * 0.62, height: H - m - (y3 + 78 * s) });
+  __idRecipeFill(hy, [
+    ["Hierarquia", st.kicker],
+    ["Um t\u00EDtulo diz a conclus\u00E3o", st.h1],
+    ["Subt\u00EDtulo explica o contexto em uma linha", st.h2],
+    ["O texto corrido usa a fonte de corpo, com entrelinha confort\u00E1vel e no m\u00E1ximo duas fam\u00EDlias de fonte na mesma pe\u00E7a. Destaques usam a cor de destaque com modera\u00E7\u00E3o.", st.body]
+  ]);
+  __idTrail("tipografia");
+
+  // 4. logo
+  var p4 = pages[3];
+  var y4 = header(p4, 4, "Logo", "Logo e \u00E1rea de prote\u00E7\u00E3o");
+  var boxH = Math.min(liveH * 0.45, H - m - y4 - 30 * s);
+  var half = (liveW - gap) / 2;
+  __idRecipeRect(p4, "Fundo claro", { x: m, y: y4, width: half, height: boxH }, "Paper").strokeColor = C.text2;
+  putLogo(p4, { x: m + half * 0.2, y: y4 + boxH * 0.2, width: half * 0.6, height: boxH * 0.6 }, logoPath, false, "Logo sobre claro");
+  __idRecipeRect(p4, "Fundo escuro", { x: m + half + gap, y: y4, width: half, height: boxH }, coverFill);
+  putLogo(p4, { x: m + half + gap + half * 0.2, y: y4 + boxH * 0.2, width: half * 0.6, height: boxH * 0.6 }, darkPath, true, "Logo sobre escuro");
+  // clear space: a box around a smaller logo, offset by clearSpace x logo height
+  var y4b = y4 + boxH + 8 * s;
+  var lg = putLogo(p4, { x: m + 20 * s, y: y4b + 10 * s, width: half * 0.4, height: (H - m - y4b) * 0.5 }, logoPath, false, "Logo area de protecao");
+  var gb = lg.geometricBounds;
+  var cs = (gb[2] - gb[0]) * (params.clearSpace || 0.25);
+  var guard = __idRecipeRect(p4, "Area de protecao", { x: gb[1] - cs, y: gb[0] - cs, width: gb[3] - gb[1] + 2 * cs, height: gb[2] - gb[0] + 2 * cs }, "None");
+  guard.strokeColor = C.accentText;
+  guard.strokeWeight = "0.5pt";
+  try { guard.strokeType = doc.strokeStyles.itemByName("$ID/Dashed"); } catch (_eD) {}
+  var rules = __idRecipeFrame(p4, "Regras do logo", { x: m + half + gap, y: y4b, width: half, height: H - m - y4b });
+  __idRecipeFill(rules, [
+    ["\u00C1rea de prote\u00E7\u00E3o", st.h2],
+    ["Deixe livre ao redor do logo pelo menos " + Math.round((params.clearSpace || 0.25) * 100) + "% da altura dele. Nada de texto, borda ou foto dentro da linha tracejada.", st.body],
+    ["Tamanho m\u00EDnimo", st.h2],
+    [(params.minLogoMm || 20) + " mm de largura no impresso e " + (params.minLogoPx || 120) + " px na tela.", st.body]
+  ]);
+  __idTrail("logo");
+
+  // 5. what not to do
+  var p5 = pages[4];
+  var y5 = header(p5, 5, "Usos incorretos", "O que n\u00E3o fazer");
+  var cellW = (liveW - 3 * gap) / 4;
+  var cellH = Math.min(cellW, H - m - y5 - 22 * s);
+  var donts = [["distorcer", "N\u00E3o distorcer nem esticar"], ["girar", "N\u00E3o girar"], ["contraste", "N\u00E3o usar sobre fundo sem contraste"], ["efeitos", "N\u00E3o aplicar sombra, brilho ou contorno"]];
+  for (var di = 0; di < donts.length; di++) {
+    var dx0 = m + di * (cellW + gap);
+    var cell = __idRecipeRect(p5, "Celula " + donts[di][0], { x: dx0, y: y5, width: cellW, height: cellH }, donts[di][0] === "contraste" ? C.text : "Paper");
+    cell.strokeColor = C.text2;
+    cell.strokeWeight = "0.25pt";
+    var L = putLogo(p5, { x: dx0 + cellW * 0.15, y: y5 + cellH * 0.3, width: cellW * 0.7, height: cellH * 0.4 }, logoPath, false, "Logo errado " + donts[di][0]);
+    try {
+      if (donts[di][0] === "distorcer") {
+        var gL = L.geometricBounds;
+        L.geometricBounds = [gL[0] + (gL[2] - gL[0]) * 0.2, dx0 + cellW * 0.06, gL[2] - (gL[2] - gL[0]) * 0.2, dx0 + cellW * 0.94];
+        if (logoPath) L.fit(FitOptions.CONTENT_TO_FRAME);
+        else L.parentStory.horizontalScale = 160;
+      } else if (donts[di][0] === "girar") {
+        L.rotationAngle = 18;
+      } else if (donts[di][0] === "efeitos") {
+        var ds = L.transparencySettings.dropShadowSettings;
+        ds.mode = ShadowMode.DROP;
+        ds.xOffset = "1.5mm";
+        ds.yOffset = "1.5mm";
+        ds.size = "1mm";
+        L.transparencySettings.outerGlowSettings.applied = true;
+      }
+    } catch (eDo) {
+      warnings.push("exemplo '" + donts[di][0] + "' incompleto: " + eDo.message);
+    }
+    var xl = p5.graphicLines.add();
+    xl.paths[0].pathPoints[0].anchor = [dx0 + cellW - 9 * s, y5 + 3 * s];
+    xl.paths[0].pathPoints[1].anchor = [dx0 + cellW - 3 * s, y5 + 9 * s];
+    xl.strokeColor = red;
+    xl.strokeWeight = "2pt";
+    var xl2 = p5.graphicLines.add();
+    xl2.paths[0].pathPoints[0].anchor = [dx0 + cellW - 3 * s, y5 + 3 * s];
+    xl2.paths[0].pathPoints[1].anchor = [dx0 + cellW - 9 * s, y5 + 9 * s];
+    xl2.strokeColor = red;
+    xl2.strokeWeight = "2pt";
+    var cap = __idRecipeFrame(p5, "Legenda " + donts[di][0], { x: dx0, y: y5 + cellH + 3 * s, width: cellW, height: 14 * s });
+    __idRecipeFill(cap, [[donts[di][1], st.body]]);
+  }
+  var ok = __idRecipeFrame(p5, "Uso correto", { x: m, y: y5 + cellH + 22 * s, width: liveW * 0.6, height: H - m - (y5 + cellH + 22 * s) });
+  __idRecipeFill(ok, [
+    ["Sempre", st.h2],
+    ["Use o arquivo original do logo, na vers\u00E3o clara sobre fundo escuro e na vers\u00E3o colorida sobre fundo claro.", st.body],
+    ["Aumente e diminua sempre na propor\u00E7\u00E3o (Shift), respeitando a \u00E1rea de prote\u00E7\u00E3o e o tamanho m\u00EDnimo.", st.body],
+    ["Sobre foto, escolha uma \u00E1rea calma e confira o contraste antes de publicar.", st.body]
+  ]);
+  __idTrail("fim");
+  return { document: String(doc.name), width: W, height: H, bleed: b, margin: m, pages: doc.pages.length, colors: cols.length, logo: logoPath ? "arquivo" : "nome da marca", warnings: warnings };
+}
+
+/** Presentation (phase 6): one slide per page, two layout families. suico = flush-left grid, a rule above the
+ *  title, huge numbers; revista = editorial, serif headline, kicker, half-page pictures, pull quotes.
+ *  Sizes in points scaled to the slide height (1080 px = 381 mm at 72 ppi). */
+function __idRecipePresentation(doc, params, C, F, W, H, b, m, s, warnings) {
+  var k = H / 381;
+  var rev = params.layout === "revista";
+  var pt = function (v) { return Math.round(v * k * 10) / 10; };
+  var st = {
+    kicker: __idRecipeStyle(doc, "AP Chamada", { font: F.rotulo, size: pt(24), leading: 1.2, color: rev ? C.accentText : C.text2, tracking: 140, caps: true, after: pt(14) }, warnings),
+    title: __idRecipeStyle(doc, "AP Titulo", { font: F.titulo, size: pt(rev ? 84 : 80), leading: 1.05, color: C.text, tracking: rev ? 0 : -10, after: pt(18) }, warnings),
+    cover: __idRecipeStyle(doc, "AP Capa", { font: F.titulo, size: pt(rev ? 130 : 140), leading: 1.0, color: C.text, tracking: rev ? 0 : -20, after: pt(20) }, warnings),
+    sub: __idRecipeStyle(doc, "AP Subtitulo", { font: F.corpo, size: pt(40), leading: 1.3, color: C.text2 }, warnings),
+    body: __idRecipeStyle(doc, "AP Corpo", { font: F.corpo, size: pt(40), leading: 1.4, color: C.text, after: pt(12) }, warnings),
+    list: __idRecipeStyle(doc, "AP Lista", { font: F.corpo, size: pt(44), leading: 1.3, color: C.text, after: pt(18), bullet: true }, warnings),
+    stat: __idRecipeStyle(doc, "AP Numero Grande", { font: F.titulo, size: pt(rev ? 170 : 190), leading: 1.0, color: C.accentText, tracking: -20, after: pt(rev ? 24 : 12) }, warnings),
+    statLabel: __idRecipeStyle(doc, "AP Numero Legenda", { font: F.corpo, size: pt(34), leading: 1.3, color: C.text2 }, warnings),
+    section: __idRecipeStyle(doc, "AP Secao Numero", { font: F.titulo, size: pt(220), leading: 1.0, color: C.accentText }, warnings),
+    quote: __idRecipeStyle(doc, "AP Citacao", { font: F.titulo, size: pt(84), leading: 1.12, color: C.text, after: pt(24) }, warnings),
+    source: __idRecipeStyle(doc, "AP Fonte", { font: F.corpo, size: pt(22), leading: 1.3, color: C.text2 }, warnings),
+    folio: __idRecipeStyle(doc, "AP Numero Slide", { font: F.rotulo, size: pt(20), leading: 1.2, color: C.text2 }, warnings)
+  };
+  __idTrail("estilos");
+  /** A portrait photo in a wider frame keeps its top (heads), not its middle. */
+  var keepTop = function (frame) {
+    try {
+      var g = frame.graphics[0].geometricBounds, f = frame.geometricBounds;
+      if (g[2] - g[0] > g[3] - g[1] && g[0] < f[0]) frame.graphics[0].move(undefined, [0, (f[0] - g[0]) * 0.85]);
+    } catch (_eKt) {}
+  };
+  var slides = params.slides || [];
+  var liveW = W - 2 * m;
+  var gap = W * 0.03;
+  var report = [];
+  for (var i = 0; i < slides.length; i++) {
+    var sd = slides[i];
+    var pg = doc.pages[i];
+    var tp = String(sd.type || "afirmacao");
+    if (C.bg) __idRecipeRect(pg, "Fundo", { x: -b, y: -b, width: W + 2 * b, height: H + 2 * b }, C.bg);
+    var y0 = m;
+    if (!rev && tp !== "imagem") {
+      // Swiss: a thick rule in the accent colour above everything
+      __idRecipeRect(pg, "Fio", { x: m, y: m, width: liveW * 0.08, height: pt(8) }, C.accent);
+      y0 = m + pt(30);
+    }
+    var fr;
+    if (tp === "capa") {
+      var cw = rev && sd.imagePath ? liveW * 0.5 : liveW * 0.8;
+      if (rev && sd.imagePath) {
+        var im = __idRecipeRect(pg, "Imagem", { x: W * 0.55, y: -b, width: W * 0.45 + b, height: H + 2 * b }, "None");
+        var wImg = __idRecipePlace(im, sd.imagePath);
+        if (wImg) warnings.push(wImg);
+        keepTop(im);
+      }
+      fr = __idRecipeFrame(pg, "Capa", { x: m, y: y0, width: cw, height: H - y0 - m });
+      __idRecipeFill(fr, [[sd.kicker || "", st.kicker], [sd.title || "", st.cover], [sd.text || "", st.sub]]);
+      fr.textFramePreferences.verticalJustification = rev ? VerticalJustification.CENTER_ALIGN : VerticalJustification.BOTTOM_ALIGN;
+    } else if (tp === "secao") {
+      var nf = __idRecipeFrame(pg, "Numero da secao", { x: m, y: y0, width: liveW * 0.4, height: H - y0 - m });
+      __idRecipeFill(nf, [[sd.number || String(i), st.section]]);
+      nf.textFramePreferences.verticalJustification = VerticalJustification.BOTTOM_ALIGN;
+      fr = __idRecipeFrame(pg, "Titulo da secao", { x: m + liveW * 0.42, y: y0, width: liveW * 0.58, height: H - y0 - m });
+      __idRecipeFill(fr, [[sd.kicker || "", st.kicker], [sd.title || "", st.title]]);
+      fr.textFramePreferences.verticalJustification = VerticalJustification.BOTTOM_ALIGN;
+    } else if (tp === "dados") {
+      fr = __idRecipeFrame(pg, "Titulo", { x: m, y: y0, width: liveW * 0.75, height: H * 0.32 });
+      __idRecipeFill(fr, [[sd.kicker || "", st.kicker], [sd.title || "", st.title]]);
+      var stats = sd.stats || [];
+      if (stats.length > 3) warnings.push("slide " + (i + 1) + ": mais de 3 n\u00FAmeros; usei os 3 primeiros");
+      var nS = Math.max(1, Math.min(3, stats.length));
+      var sw = (liveW - gap * (nS - 1)) / nS;
+      for (var si = 0; si < nS && si < stats.length; si++) {
+        var sf = __idRecipeFrame(pg, "Numero " + (si + 1), { x: m + si * (sw + gap), y: H * 0.45, width: sw, height: H * 0.55 - m - pt(30) });
+        __idRecipeFill(sf, [[stats[si].value, st.stat], [stats[si].label || "", st.statLabel]]);
+      }
+      if (sd.source) {
+        var srcF = __idRecipeFrame(pg, "Fonte", { x: m, y: H - m - pt(28), width: liveW * 0.7, height: pt(28) });
+        __idRecipeFill(srcF, [["Fonte: " + sd.source, st.source]]);
+      }
+    } else if (tp === "lista") {
+      fr = __idRecipeFrame(pg, "Titulo", { x: m, y: y0, width: liveW * 0.8, height: H * 0.3 });
+      __idRecipeFill(fr, [[sd.kicker || "", st.kicker], [sd.title || "", st.title]]);
+      var items = sd.items || [];
+      if (items.length > 5) warnings.push("slide " + (i + 1) + ": " + items.length + " itens; um slide aguenta at\u00E9 5");
+      var lf = __idRecipeFrame(pg, "Lista", { x: m, y: H * 0.4, width: liveW * 0.8, height: H * 0.6 - m - pt(30) });
+      var paras = [];
+      for (var li = 0; li < items.length && li < 6; li++) paras.push([items[li], st.list]);
+      __idRecipeFill(lf, paras);
+    } else if (tp === "imagem") {
+      var full = __idRecipeRect(pg, "Imagem", rev ? { x: -b, y: -b, width: W + 2 * b, height: H + 2 * b } : { x: W * 0.4, y: -b, width: W * 0.6 + b, height: H + 2 * b }, "None");
+      var wIm = __idRecipePlace(full, sd.imagePath);
+      if (wIm) warnings.push("slide " + (i + 1) + ": " + wIm);
+      var portrait = false;
+      try {
+        var gg = full.graphics[0].geometricBounds;
+        portrait = gg[2] - gg[0] > gg[3] - gg[1];
+      } catch (_ePo) {}
+      if (rev && portrait) {
+        // a portrait photo across a 16:9 slide loses the head: give it the right half instead
+        full.geometricBounds = [-b, W * 0.5, H + b, W + b];
+        try { full.fit(FitOptions.FILL_PROPORTIONALLY); full.fit(FitOptions.CENTER_CONTENT); } catch (_eRf) {}
+      }
+      keepTop(full);
+      if (rev && !portrait) {
+        // text sits on a band, never straight on the photo
+        __idRecipeRect(pg, "Faixa do texto", { x: m, y: H * 0.5, width: liveW * 0.6, height: H * 0.5 - m }, C.band);
+        fr = __idRecipeFrame(pg, "Titulo", { x: m + pt(36), y: H * 0.5 + pt(30), width: liveW * 0.6 - pt(72), height: H * 0.5 - m - pt(60) });
+        __idRecipeFill(fr, [[sd.kicker || "", st.kicker], [sd.title || "", st.title]]);
+        fr.parentStory.paragraphs.everyItem().fillColor = C.onBand;
+        __idRecipeShrink([fr], [st.title], 4);
+      } else {
+        var colX = rev ? W * 0.5 : W * 0.4;
+        if (!rev) __idRecipeRect(pg, "Fio", { x: m, y: m, width: colX * 0.2, height: pt(8) }, C.accent);
+        fr = __idRecipeFrame(pg, "Titulo", { x: m, y: m + pt(30), width: colX - m - gap, height: H - 2 * m - pt(30) });
+        __idRecipeFill(fr, [[sd.kicker || "", st.kicker], [sd.title || "", st.title], [sd.text || "", st.body]]);
+        fr.textFramePreferences.verticalJustification = VerticalJustification.BOTTOM_ALIGN;
+      }
+    } else if (tp === "citacao") {
+      fr = __idRecipeFrame(pg, "Citacao", { x: rev ? m + liveW * 0.15 : m, y: y0, width: liveW * 0.7, height: H - y0 - m });
+      __idRecipeFill(fr, [["\u201C" + (sd.title || "") + "\u201D", st.quote], [sd.text ? "\u2014 " + sd.text : "", st.statLabel]]);
+      fr.textFramePreferences.verticalJustification = VerticalJustification.CENTER_ALIGN;
+    } else {
+      // afirmacao and fim: the statement, then at most three lines
+      fr = __idRecipeFrame(pg, "Titulo", { x: m, y: y0, width: liveW * 0.8, height: H - y0 - m - pt(30) });
+      __idRecipeFill(fr, [[sd.kicker || "", st.kicker], [sd.title || "", tp === "fim" ? st.cover : st.title], [sd.text || "", st.body]]);
+      fr.textFramePreferences.verticalJustification = tp === "fim" ? VerticalJustification.BOTTOM_ALIGN : VerticalJustification.TOP_ALIGN;
+    }
+    if (tp !== "capa" && tp !== "fim" && tp !== "imagem" && params.folios !== false) {
+      var fo = __idRecipeFrame(pg, "Numero", { x: W - m - pt(80), y: H - m - pt(20), width: pt(80), height: pt(20) });
+      __idRecipeFill(fo, [[String(i + 1), st.folio]]);
+      fo.parentStory.paragraphs[0].justification = Justification.RIGHT_ALIGN;
+    }
+    var over = false;
+    for (var tf = 0; tf < pg.textFrames.length; tf++) if (pg.textFrames[tf].overflows) over = true;
+    if (over) warnings.push("slide " + (i + 1) + " (" + tp + "): texto n\u00E3o coube; encurte");
+    report.push({ slide: i + 1, type: tp, overset: over });
+    __idTrail("slide " + (i + 1));
+  }
+  __idTrail("fim");
+  return { document: String(doc.name), width: W, height: H, margin: m, layout: rev ? "revista" : "suico", slides: report, warnings: warnings };
 }
 
 function __idRecipeFlyer(doc, params, C, F, W, H, b, m, s, warnings) {

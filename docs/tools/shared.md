@@ -11,10 +11,12 @@ Status, code mode, skills, checkpoints, templates and campaigns. They work acros
 | [`jradb_inspect_dom`](#jradb_inspect_dom) | API discovery: dynamically inspect any runtime object, property list, and method signatures inside Photoshop, After Effects, Premiere Pro, or Illustrator (e.g. |
 | [`jradb_bridge_transfer`](#jradb_bridge_transfer) | Cross-application pipeline: export a document (documentName; required when several are open) of a source app (Illustrator or Photoshop) to exchangeFilePath and import that file… |
 | [`jradb_checkpoint`](#jradb_checkpoint) | Save a named, timestamped iteration of a document (documentName; required when several are open) or the project BEFORE a structural change, a long render, a heavy preview or… |
+| [`jradb_history`](#jradb_history) | Undo history of Photoshop, Illustrator, InDesign or After Effects without writing a script: list the steps (Photoshop: History panel states; InDesign: undo and redo names),… |
 | [`jradb_contact_sheet`](#jradb_contact_sheet) | Contact sheet of delivered pieces: every image (png, jpg, webp, tiff) and video (one frame) in a folder, in name order, laid out in one PNG grid — review a whole campaign,… |
 | [`jradb_usage`](#jradb_usage) | Token accounting of this MCP's tool calls (sizes only, logged per call). |
 | [`jradb_find_skills`](#jradb_find_skills) | Skills first: call this BEFORE any task in the Adobe apps, with the task in plain words (any language). |
 | [`jradb_get_skill`](#jradb_get_skill) | Craft knowledge for marketing and advertising work in the Adobe apps (planning, scripts, prompts for external AI, design fundamentals, photo, social, vector, motion, video,… |
+| [`jradb_explore`](#jradb_explore) | Discovery menu for the person (read-only, opens no app). |
 | [`jradb_templates_build`](#jradb_templates_build) | Build the brand's template set from the brand kit: Photoshop .psdt social posts (feed 4:5, story 9:16, square — layers named Titulo, Apoio, CTA, Foto, Logo, Botao, Fundo for… |
 | [`jradb_batch`](#jradb_batch) | Run many operations on ONE Adobe app in a single round-trip and as a single undo step (After Effects undo group; one Photoshop history state). |
 | [`jradb_code`](#jradb_code) | Code mode: run an async JavaScript body that calls this MCP's tools and return only what you need. |
@@ -72,6 +74,19 @@ Save a named, timestamped iteration of a document (documentName; required when s
 | `folder` | string |  | Absolute folder for the copy. Ignored for Lightroom. |
 | `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
 
+## `jradb_history`
+
+Undo history of Photoshop, Illustrator, InDesign or After Effects without writing a script: list the steps (Photoshop: History panel states; InDesign: undo and redo names), undo or redo N steps, or (Photoshop) go back to a named or numbered state. Each MCP command is one undo step. Use it to take back the last change when a preview shows it went wrong; for a safe point before a big change use jradb_checkpoint. Premiere and Lightroom have no scriptable undo.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `app` | `photoshop` · `illustrator` · `indesign` · `after-effects` | yes |  |
+| `operation` | `list` · `undo` · `redo` · `revertTo` |  |  Default: `"list"`. |
+| `steps` | integer |  | undo / redo: how many steps. Default: `1`. |
+| `index` | integer |  | revertTo (Photoshop): state index from 'list'. |
+| `name` | string |  | revertTo (Photoshop): state name from 'list' (the latest with that name). |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
 ## `jradb_contact_sheet`
 
 Contact sheet of delivered pieces: every image (png, jpg, webp, tiff) and video (one frame) in a folder, in name order, laid out in one PNG grid — review a whole campaign, carousel or variant batch in a single look before delivery. Folders starting with '_' are skipped. Needs ffmpeg (installed with the MCP's optional packages).
@@ -117,13 +132,23 @@ Craft knowledge for marketing and advertising work in the Adobe apps (planning, 
 | `reference` | string |  | File in the skill's references/ folder, e.g. 'formatos.md'. |
 | `list` | boolean |  | List every skill (name, area, description, references). Default: `false`. |
 
+## `jradb_explore`
+
+Discovery menu for the person (read-only, opens no app). No arguments: 'comece aqui' - one question, one path per material (fotos, vídeo, logo, texto, música, modelo 3D) and two next steps. pergunta: 3-5 suggestions for what they have or want ('o que dá para fazer com um vídeo de depoimento?'), each with what it delivers, what to provide and a request ready to copy. depois: a skill or tool just used, for a one-line 'com isso você também pode...' after a delivery. Show the result as a short numbered menu with the request in quotes; then follow the skills.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `pergunta` | string |  | What the person has or wants, in their words. |
+| `depois` | string |  | Skill name or tool name just delivered (e.g. 'video-reels' or 'id_recipe_flyer'). |
+| `limit` | integer |  |  Default: `4`. |
+
 ## `jradb_templates_build`
 
 Build the brand's template set from the brand kit: Photoshop .psdt social posts (feed 4:5, story 9:16, square — layers named Titulo, Apoio, CTA, Foto, Logo, Botao, Fundo for ps_batch_variants), InDesign .indt (flyer A4, catalogue A4, manual A5), Illustrator .ait (brand swatches, character styles, social artboards) and After Effects .mogrt (lower third, title card, counter) plus the .aep. Writes manifest.json and LEIA-ME.md. Each app is optional and reported on its own; the apps must be open. Slow (minutes): run it from jradb_code with background.
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
-| `kitPath` | string |  |  |
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json, or 'estilo:<id>' for a style family of skills/_shared/estilos.json. |
 | `colors` | object |  |  |
 | `fonts` | object |  |  |
 | `apps` | `photoshop` · `indesign` · `illustrator` · `after-effects`[] |  | Default: all four. |

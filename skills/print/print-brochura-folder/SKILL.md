@@ -1,6 +1,12 @@
 ---
 name: print-brochura-folder
 description: Diagramar folder (dobra em 2 ou 3), brochura e revista curta no InDesign — imposição das faces e da dobra, painéis com função (capa, abertura, miolo, verso), grade e estilos, fluxo de texto entre molduras, imagens em CMYK e saída para gráfica. Use para folhetos dobrados, livretos de 8–32 páginas e materiais institucionais.
+entrega: "Folder ou brochura com dobra, painéis e PDF para gráfica"
+pecas: "folder, brochura, revista curta"
+fornecer: "obrigatório: textos e imagens; opcional: dobra e papel"
+exemplos: "Faz um folder de 3 dobras | Diagrama a brochura institucional"
+vizinhas: "print-flyer-cartaz (uma folha)"
+depois: "qa-preflight-entrega"
 ---
 
 # print-brochura-folder — cada painel tem uma função
@@ -17,6 +23,16 @@ Depois: `qa-preflight-entrega`.
 | Brochura / livreto | páginas A5 ou A4 em spreads, **múltiplo de 4** páginas; grampo até ~48 páginas |
 
 Confirme medidas e a ordem dos painéis com a gráfica (gabarito dela vence).
+
+## 1b. Partir de um modelo de referência (revista, relatório anual)
+
+`id_analyze_reference({ filePath: "modelo.indt", previewFolder, kitPath })` lê o modelo sem mexer nele:
+grade (margens, colunas, linha de base), mestres, a tipografia **usada** (tamanho em pt, entrelinha, papel:
+corpo, subtitulo, titulo, legenda), escala tipográfica, caracteres por linha, cores por uso e o ritmo de cada
+espelho (foto sangrada, abertura, texto corrido, grade de fotos). Use isso para montar a peça nova com o
+mesmo ritmo: o `kitPath` gerado entra em qualquer receita, e `importInto` carrega os estilos do modelo
+noutro documento aberto. Fontes faltando aparecem em `missingFonts`: ative antes de diagramar.
+Modelos do Adobe Stock são licenciados para a pessoa: use como base do trabalho dela, não copie para outros.
 
 ## 2. Painéis (tri-fold)
 

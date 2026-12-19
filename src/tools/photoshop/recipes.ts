@@ -10,6 +10,7 @@ import { FORMATS, resolveZones } from "../../core/formats.js";
 import { hexToRgb, resolveKit } from "../../core/brand-kit.js";
 import { downscaleBase64 } from "../../media/downscale.js";
 import * as fsPreview from "node:fs";
+import { creditsAllowed, creditsDisabledError } from "../../core/ai-policy.js";
 
 const HEX = /^#?[0-9a-f]{6}$/i;
 const norm = (h: string) => (h.startsWith("#") ? h : `#${h}`).toUpperCase();
@@ -425,7 +426,7 @@ export function registerPhotoshopRecipes(server: McpServer, router: BridgeRouter
       format: z.enum(Object.keys(FORMATS) as [string, ...string[]]).optional().describe("Canvas format (default square1x1)."),
       width: z.number().int().positive().optional().describe("Custom canvas width in px (with height)."),
       height: z.number().int().positive().optional(),
-      kitPath: z.string().optional().describe("kit-de-marca.json: the surface colour becomes the background."),
+      kitPath: z.string().optional().describe("kit-de-marca.json: the surface colour becomes the background. Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico)."),
       background: z.string().optional().describe("'#RRGGBB' background (overrides the kit)."),
       backgroundStyle: z.enum(["solid", "gradient"]).optional().describe("Default gradient (lighter centre)."),
       cutout: z.enum(["auto", "yes", "no"]).optional().describe("auto: cut out unless the image already has transparency."),
@@ -699,8 +700,37 @@ export function registerPhotoshopRecipes(server: McpServer, router: BridgeRouter
     },
     async (params) => {
       try {
+        if (params.method === "remove" && !creditsAllowed()) throw creditsDisabledError("method 'remove' (Photoshop's Remove tool)");
         const res = await router.dispatch("photoshop", "ps.recipe.backgroundBlurClean", params, { undoGroup: "MCP: Background blur (clean)", timeoutMs: 120000 });
         return formatSuccessResponse(res.data);
+      } catch (err) {
+        return formatErrorResponse(err);
+      }
+    }
+  );
+
+  server.tool(
+    "ps_recipe_parallax_planes",
+    "Splits one photo into planes for a 2.5D parallax (then ae_parallax_scene): split 'ceu' = sky and ground (Select " +
+      "Sky), 'sujeito' = person or object and the scene behind it (Select Subject), 'ceu-e-sujeito' = three planes. The " +
+      "plane behind each cut gets the hole filled with Content-Aware Fill (local, no generative credits), so the camera " +
+      "move never shows an empty area. Saves each plane as a PNG with transparency in a folder next to the photo and " +
+      "returns them with suggested depths, ready for ae_parallax_scene. Works on a copy: the photo file is not changed. " +
+      "For real photos and AI photos (landscape, street, portrait in a place), not drawings.",
+    {
+      path: z.string().describe("The photo (JPEG, PNG, TIFF, PSD)."),
+      split: z.enum(["ceu", "sujeito", "ceu-e-sujeito"]).optional().default("ceu"),
+      outDir: z.string().optional().describe("Folder for the PNGs (default: <photo>_planos next to the photo)."),
+      keepOpen: z.boolean().optional().default(false).describe("Leave the working document open to look at the layers.")
+    },
+    async (params) => {
+      try {
+        const res = await router.dispatch("photoshop", "ps.recipe.parallaxPlanes", params, { undoGroup: "MCP: planos de paralaxe", timeoutMs: 180000 });
+        const data = res.data as { planes: Array<{ role: string; path: string; depth: number; fit: string }> };
+        return formatSuccessResponse({
+          ...data,
+          next: "ae_parallax_scene { planes: " + JSON.stringify(data.planes.map((p) => ({ path: p.path, name: p.role, depth: p.depth, fit: p.fit }))) + " } — add a cut-out person or a text between the planes."
+        });
       } catch (err) {
         return formatErrorResponse(err);
       }

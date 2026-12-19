@@ -1,6 +1,12 @@
 ---
 name: roteiro-vsl
 description: Escrever VSL (vídeo de vendas, 2–15 min) na estrutura gancho → problema → história → mecanismo → prova → oferta → garantia → escassez real → CTA, com marcação de tela (slides, B-roll, lower thirds) e os cortes derivados para anúncio e reels. Use para páginas de venda, lançamentos e webinars curtos.
+entrega: "VSL na estrutura completa, com marcação de tela e cortes derivados"
+pecas: "VSL"
+fornecer: "obrigatório: produto, oferta e prova"
+exemplos: "Escreve a VSL do curso | Roteiro do vídeo de vendas"
+vizinhas: "roteiro-anuncio-video (versões curtas)"
+depois: "video-vsl"
 ---
 
 # roteiro-vsl — vender por vídeo, sem enganar

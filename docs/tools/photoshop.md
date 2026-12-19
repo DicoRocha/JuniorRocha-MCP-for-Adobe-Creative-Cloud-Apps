@@ -10,6 +10,8 @@ Documents, layers, masks, smart objects, adjustments, artboards, recipes and aud
 | [`ps_create_document`](#ps_create_document) | Create a new document in Adobe Photoshop. |
 | [`ps_open_document`](#ps_open_document) | Open an existing image or PSD/PSB document in Adobe Photoshop. |
 | [`ps_save_document`](#ps_save_document) | Save or export the active Adobe Photoshop document (.psd, .png, .jpg). |
+| [`ps_close_document`](#ps_close_document) | Close a Photoshop document. |
+| [`ps_install_font`](#ps_install_font) | Install font files (.ttf, .otf, .ttc) for the current user, without admin rights: Windows copies them to the per-user Fonts folder and registers them; macOS copies them to… |
 | [`ps_modify_canvas`](#ps_modify_canvas) | Crop, resize image, resize canvas, rotate, trim transparent pixels, or flatten the active Photoshop document. |
 | [`ps_get_canvas_snapshot`](#ps_get_canvas_snapshot) | Multimodal Visual Feedback: Render the active Photoshop document (downscaled to maxDimension) and return it as an inline image for visual inspection. |
 | [`ps_get_layer_tree`](#ps_get_layer_tree) | Retrieve the complete hierarchy of layers and groups in the active Photoshop document (IDs, names, types, bounds, opacity, blend modes, visibility). |
@@ -27,7 +29,7 @@ Documents, layers, masks, smart objects, adjustments, artboards, recipes and aud
 | [`ps_selection_and_masks`](#ps_selection_and_masks) | Create or modify pixel selections (rectangle, ellipse, polygon, selectAll, selectSubject, selectSky, invert, clear), remove the background, or add/delete a layer mask from the… |
 | [`ps_effects_and_adjustments`](#ps_effects_and_adjustments) | Apply a built-in filter (gaussianBlur, motionBlur, highPass, addNoise, unsharpMask), layer style (dropShadow, innerShadow, stroke, outerGlow, innerGlow, bevelEmboss, satin,… |
 | [`ps_apply_filter`](#ps_apply_filter) | Apply any of the Photoshop DOM filters to a layer (works on the UXP panel and on ExtendScript/COM). |
-| [`ps_adjustment_layer`](#ps_adjustment_layer) | Create any non-destructive adjustment layer: brightnessContrast, levels, curves, exposure, vibrance, hueSaturation, colorBalance, blackAndWhite, photoFilter, channelMixer,… |
+| [`ps_adjustment_layer`](#ps_adjustment_layer) | Create any non-destructive adjustment layer (colorLookup + lutPath loads a .cube/.3dl LUT file): brightnessContrast, levels, curves, exposure, vibrance, hueSaturation,… |
 | [`ps_guides`](#ps_guides) | Guides of the active Photoshop document: list them, add single guides, lay out a column/row grid with margins and gutters (the usual layout grid), or clear them all. |
 | [`ps_camera_raw_filter`](#ps_camera_raw_filter) | Apply the Camera Raw filter to a layer with the same controls as the Lightroom develop tools: temperature, tint, exposure, contrast, highlights, shadows, whites, blacks,… |
 | [`ps_smart_object`](#ps_smart_object) | Smart Object operations on a layer: convert to Smart Object, open its contents, replace or relink its contents with a file (mockups), convert back to layers, or rasterize. |
@@ -60,6 +62,20 @@ Documents, layers, masks, smart objects, adjustments, artboards, recipes and aud
 | [`ps_recipe_gradient_background`](#ps_recipe_gradient_background) | Background of an artboard as a rectangle of the artboard's size + Gradient Overlay (radial by default). |
 | [`ps_recipe_vignette`](#ps_recipe_vignette) | Vignette that values the subject: selects what keeps its tone (an ellipse, or the subject expanded), inverts, adds an adjustment layer on the rest (Hue/Saturation lightness by… |
 | [`ps_recipe_background_blur_clean`](#ps_recipe_background_blur_clean) | Blur a photo's background without a halo around the people: selects the subject on the scene layer, expands it (~10 px), removes the people from a copy with Content-Aware Fill… |
+| [`ps_recipe_parallax_planes`](#ps_recipe_parallax_planes) | Splits one photo into planes for a 2.5D parallax (then ae_parallax_scene): split 'ceu' = sky and ground (Select Sky), 'sujeito' = person or object and the scene behind it… |
+| [`ps_recipe_sticker`](#ps_recipe_sticker) | Recipe: die-cut sticker from a photo or PNG. |
+| [`ps_recipe_poster`](#ps_recipe_poster) | Recipe: a finished poster in one of 8 styles, as an editable document: boldType (giant type, one word per line), popColor (bright flat colours, circles, cut-out subject, CTA… |
+| [`ps_recipe_product_scene`](#ps_recipe_product_scene) | Recipe: product photo → product in a scene, editable: flatLay (top view on a solid surface, soft even shadow, light grain), floatingSplash (product floating and tilted, colour… |
+| [`ps_recipe_marketplace_cards`](#ps_recipe_marketplace_cards) | Recipe: one product photo → the main image for each marketplace by its rules (Mercado Livre 1200 px, Shopee 1024 px, Amazon 2000 px; pure white background, product centred and… |
+| [`ps_recipe_before_after`](#ps_recipe_before_after) | Recipe: before/after image from two photos: sideBySide (halves), split (same framing, the after photo shown on the right of a divider with a handle — for retouch, colour… |
+| [`ps_recipe_batch_watermark`](#ps_recipe_batch_watermark) | Recipe: watermark every image of a folder (or a file list) with a logo file or a text — corner, centre or tiled diagonally — and write copies to ANOTHER folder (refused when it… |
+| [`ps_recipe_batch_mockup`](#ps_recipe_batch_mockup) | Recipe: one mockup PSD → one image per design. |
+| [`ps_recipe_id_photo`](#ps_recipe_id_photo) | Recipe: ID photo from a portrait: cuts the person out, finds the top of the head and the chin from the outline (the neck is the narrowest run below the head), scales so the… |
+| [`ps_image_stack`](#ps_image_stack) | Image stack from several shots of the same scene (tripod or hand-held; aligned automatically): median removes people and cars that move between shots (5+ shots work best) and… |
+| [`ps_recipe_app_screens`](#ps_recipe_app_screens) | Recipe: App Store / Google Play screenshots: one page per app screenshot with a headline (and subline) on a brand background and the screenshot in a drawn phone (or tablet)… |
+| [`ps_content_aware_fill`](#ps_content_aware_fill) | AI, free (no generative credits; runs on this computer): Content-Aware Fill on a pixel layer — removes an object or fills a hole from the surrounding pixels. |
+| [`ps_sky_replacement`](#ps_sky_replacement) | AI, free (no generative credits; runs on this computer): Edit > Sky Replacement on a photo layer. |
+| [`ps_generative`](#ps_generative) | AI with CREDITS (Adobe Firefly; spends the person's generative credits; needs an Adobe account with a plan that has them). |
 
 ## `ps_list_documents`
 
@@ -97,6 +113,25 @@ Save or export the active Adobe Photoshop document (.psd, .png, .jpg).
 | `filePath` | string |  | Destination file path. Omit to save in-place. |
 | `format` | `psd` · `png` · `jpg` |  |  Default: `"psd"`. |
 | `quality` | number |  | JPEG quality (1-12). Default: `10`. |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ps_close_document`
+
+Close a Photoshop document. A document with unsaved changes is refused (UNSAVED_CHANGES) unless save: true (saves in place; a never-saved document needs ps_save_document with filePath first) or discardChanges: true, which the person must have asked for: never throw their work away on your own.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `save` | boolean |  | Save in place before closing. |
+| `discardChanges` | boolean |  | Close without saving; only when the person asked for it. |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ps_install_font`
+
+Install font files (.ttf, .otf, .ttc) for the current user, without admin rights: Windows copies them to the per-user Fonts folder and registers them; macOS copies them to ~/Library/Fonts. Returns the family, style and PostScript name read from each file and whether Photoshop already lists it (a running app may need a restart).
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `fontPaths` | string[] | yes | Absolute paths of the font files. |
 | `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
 
 ## `ps_modify_canvas`
@@ -244,7 +279,7 @@ Create a new pixel layer, group (folder), solid color fill layer, or text layer 
 | `name` | string |  | Layer name. |
 | `text` | string |  | Text content when layerType='text'. |
 | `fontSize` | number |  | Font size in pt. Default: `48`. |
-| `font` | string |  | PostScript font name (e.g. 'ArialMT'). |
+| `font` | string |  | Font: PostScript name ('ArialMT') or display name ('Arial Bold', 'Georgia'). |
 | `position` | number[] |  | [x, y] coordinates in pixels. |
 | `artboard` | string |  | Text layers in a document with artboards: name of the artboard that receives the layer (default: the artboard that contains 'position', else the first). |
 | `color` | string or object |  | RGB color as hex string ('#RRGGBB') or { r, g, b } object (0-255). |
@@ -254,7 +289,7 @@ Create a new pixel layer, group (folder), solid color fill layer, or text layer 
 
 ## `ps_edit_text_layer`
 
-Modify text contents, font, size, color, tracking, leading, or alignment on an existing text layer in Photoshop.
+Modify text contents, font, size, color, tracking, leading, or alignment on an existing text layer in Photoshop. `ranges` styles parts of the same layer (one word in the accent colour, a bolder name, a smaller unit): each part is `text` (+ `occurrence`) or `start`/`end` character offsets, with color, font, size (pt), bold, italic, tracking or underline.
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
@@ -267,15 +302,16 @@ Modify text contents, font, size, color, tracking, leading, or alignment on an e
 | `tracking` | number |  |  |
 | `leading` | number |  |  |
 | `alignment` | `left` · `center` · `right` · `justify` |  |  |
+| `ranges` | object[] |  | Style parts of the text; parts must not overlap. Applied after the other changes. |
 | `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
 
 ## `ps_transform_and_manage_layer`
 
-Transform (translate, scale, rotate, flip) or manage (rename, duplicate, delete, convert to Smart Object, rasterize, set opacity/blendMode/visibility) a layer in Photoshop. Targets layerId/layerName, or the active layer when neither is given; a named layer that does not exist is an error. Reordering and merging are not built in: use ps_batch_play.
+Transform (translate, scale, rotate, flip) or manage (rename, duplicate, delete, convert to Smart Object, rasterize, set opacity/blendMode/visibility) a layer in Photoshop. Also: arrange (bringToFront, bringForward, sendBackward, sendToBack, or index 0 = top of its group), mergeDown, mergeVisible, clip / unclip (clipping mask onto the layer below), lock (all, position, pixels, transparency, none), fitToCanvas (contain, cover, stretch; centred), fadeMask (layer mask fading to transparent toward fadeTo, from start % of the layer), applyMask (bake the mask into a pixel layer), autoTone, autoContrast, autoColor (pixel layers). Targets layerId/layerName, or the active layer when neither is given; a named layer that does not exist is an error.
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
-| `operation` | `updateProperties` · `translate` · `scale` · `rotate` · `flipHorizontal` · `flipVertical` · `duplicate` · `delete` · `convertToSmartObject` · `rasterize` |  |  Default: `"updateProperties"`. |
+| `operation` | `updateProperties` · `translate` · `scale` · `rotate` · `flipHorizontal` · `flipVertical` · `duplicate` · `delete` · `convertToSmartObject` · `rasterize` · `arrange` · `mergeDown` · `mergeVisible` · `clip` · `unclip` · `lock` · `fitToCanvas` · `fadeMask` · `applyMask` · `autoTone` · `autoContrast` · `autoColor` |  |  Default: `"updateProperties"`. |
 | `layerId` | integer |  |  |
 | `layerName` | string |  |  |
 | `newName` | string |  |  |
@@ -287,15 +323,21 @@ Transform (translate, scale, rotate, flip) or manage (rename, duplicate, delete,
 | `scaleX` | number |  | Horizontal scale percentage (e.g. 150 for 150%). |
 | `scaleY` | number |  | Vertical scale percentage. |
 | `angle` | number |  | Rotation angle in degrees. |
+| `arrange` | `bringToFront` · `bringForward` · `sendBackward` · `sendToBack` |  |  |
+| `index` | integer |  | arrange: exact position in its group, 0 = top. |
+| `lock` | `all` · `position` · `pixels` · `transparency` · `none` |  |  |
+| `fit` | `contain` · `cover` · `stretch` |  | fitToCanvas (default contain). |
+| `fadeTo` | `bottom` · `top` · `left` · `right` |  | fadeMask: side that becomes transparent (default bottom). |
+| `start` | number |  | fadeMask: where the fade starts, % of the layer from the opposite side (default 50). |
 | `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
 
 ## `ps_selection_and_masks`
 
-Create or modify pixel selections (rectangle, ellipse, polygon, selectAll, selectSubject, selectSky, invert, clear), remove the background, or add/delete a layer mask from the current selection. maskFromBackground: subject + ground that runs off the edges (robot on a rock, person on a sofa) on a plain generated background, where Select Subject keeps only the person: magic wand on the background at `points` (tolerance, default 42), invert, layer mask. 'feather' applies to rectangle, ellipse and polygon. Refine the current selection with expand, contract, smooth, feather, border (amount in px), grow, similar (tolerance) or colorRange (highlights, midtones, shadows, a colour family, skin tones); keep it with saveSelection and bring it back with loadSelection.
+Create or modify pixel selections (rectangle, ellipse, polygon, selectAll, selectSubject, selectSky, invert, clear), remove the background, or add/delete a layer mask from the current selection. getBounds reads the current selection's box (hasSelection false when there is none). maskFromBackground: subject + ground that runs off the edges (robot on a rock, person on a sofa) on a plain generated background, where Select Subject keeps only the person: magic wand on the background at `points` (tolerance, default 42), invert, layer mask. 'feather' applies to rectangle, ellipse and polygon. Refine the current selection with expand, contract, smooth, feather, border (amount in px), grow, similar (tolerance) or colorRange (highlights, midtones, shadows, a colour family, skin tones); keep it with saveSelection and bring it back with loadSelection.
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
-| `operation` | `rectangle` · `ellipse` · `polygon` · `selectAll` · `clear` · `invert` · `selectSubject` · `selectSky` · `removeBackground` · `addMaskFromSelection` · `deleteMask` · `expand` · `contract` · `smooth` · `feather` · `border` · `grow` · `similar` · `colorRange` · `saveSelection` · `loadSelection` · `maskFromBackground` | yes |  |
+| `operation` | `rectangle` · `ellipse` · `polygon` · `selectAll` · `clear` · `invert` · `selectSubject` · `selectSky` · `removeBackground` · `addMaskFromSelection` · `deleteMask` · `expand` · `contract` · `smooth` · `feather` · `border` · `grow` · `similar` · `colorRange` · `saveSelection` · `loadSelection` · `maskFromBackground` · `getBounds` | yes |  |
 | `amount` | number |  | expand / contract / smooth / feather / border: pixels. |
 | `tolerance` | number |  | grow / similar: tolerance (default 32). |
 | `range` | `highlights` · `midtones` · `shadows` · `reds` · `yellows` · `greens` · `cyans` · `blues` · `magentas` · `skinTones` |  | colorRange: what to select. |
@@ -338,7 +380,7 @@ Apply any of the Photoshop DOM filters to a layer (works on the UXP panel and on
 
 ## `ps_adjustment_layer`
 
-Create any non-destructive adjustment layer: brightnessContrast, levels, curves, exposure, vibrance, hueSaturation, colorBalance, blackAndWhite, photoFilter, channelMixer, colorLookup, invert, posterize, threshold, gradientMap, selectiveColor, clarity, grain. Optional `settings` are actionJSON fields merged into the adjustment (record the exact fields with Alchemist or Plugins > Development > Record Action Commands). Can clip to the layer below. Returns the new layer's id and name.
+Create any non-destructive adjustment layer (colorLookup + lutPath loads a .cube/.3dl LUT file): brightnessContrast, levels, curves, exposure, vibrance, hueSaturation, colorBalance, blackAndWhite, photoFilter, channelMixer, colorLookup, invert, posterize, threshold, gradientMap, selectiveColor, clarity, grain. Optional `settings` are actionJSON fields merged into the adjustment (record the exact fields with Alchemist or Plugins > Development > Record Action Commands). Can clip to the layer below. Returns the new layer's id and name.
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
@@ -350,6 +392,7 @@ Create any non-destructive adjustment layer: brightnessContrast, levels, curves,
 | `clipToBelow` | boolean |  | Clip to the layer below (affects only that layer). Default: `false`. |
 | `opacity` | number |  |  |
 | `blendMode` | string |  | actionJSON blend mode, e.g. normal, multiply, screen, overlay, softLight, luminosity. |
+| `lutPath` | string |  | colorLookup: a LUT file (.cube, .3dl, .look, .csp) to load into the Color Lookup layer. |
 | `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
 
 ## `ps_guides`
@@ -738,7 +781,7 @@ Recipe: product photo → finished product shot in one call. Cuts the product ou
 | `format` | `feed3x4` · `feed4x5` · `square1x1` · `story9x16` · `reelsCover` · `link191` · `youtubeThumb` · `landscape16x9` |  | Canvas format (default square1x1). |
 | `width` | integer |  | Custom canvas width in px (with height). |
 | `height` | integer |  |  |
-| `kitPath` | string |  | kit-de-marca.json: the surface colour becomes the background. |
+| `kitPath` | string |  | kit-de-marca.json: the surface colour becomes the background. Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico). |
 | `background` | string |  | '#RRGGBB' background (overrides the kit). |
 | `backgroundStyle` | `solid` · `gradient` |  | Default gradient (lighter centre). |
 | `cutout` | `auto` · `yes` · `no` |  | auto: cut out unless the image already has transparency. |
@@ -857,3 +900,292 @@ Blur a photo's background without a halo around the people: selects the subject 
 | `step` | `prepare` · `finish` |  | method remove: 'prepare' hides the layers above and selects the subject; the person clicks Remove; 'finish' stamps, blurs and restores. |
 | `hiddenLayerIds` | integer[] |  | method remove, finish: the ids 'prepare' returned. |
 | `editsLayerName` | string |  | method remove, finish: the layer Remove created (default 'Remove tool edits'). |
+
+## `ps_recipe_parallax_planes`
+
+Splits one photo into planes for a 2.5D parallax (then ae_parallax_scene): split 'ceu' = sky and ground (Select Sky), 'sujeito' = person or object and the scene behind it (Select Subject), 'ceu-e-sujeito' = three planes. The plane behind each cut gets the hole filled with Content-Aware Fill (local, no generative credits), so the camera move never shows an empty area. Saves each plane as a PNG with transparency in a folder next to the photo and returns them with suggested depths, ready for ae_parallax_scene. Works on a copy: the photo file is not changed. For real photos and AI photos (landscape, street, portrait in a place), not drawings.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `path` | string | yes | The photo (JPEG, PNG, TIFF, PSD). |
+| `split` | `ceu` · `sujeito` · `ceu-e-sujeito` |  |  Default: `"ceu"`. |
+| `outDir` | string |  | Folder for the PNGs (default: <photo>_planos next to the photo). |
+| `keepOpen` | boolean |  | Leave the working document open to look at the layers. Default: `false`. |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ps_recipe_sticker`
+
+Recipe: die-cut sticker from a photo or PNG. Cuts the subject out (skipped when the file already has transparency), adds a smooth white border that follows the outline with rounded corners (expanded and smoothed selection on its own layer, not a bumpy stroke), a soft shadow and an optional tilt. Transparent PNG by default. Layers: Adesivo (Smart Object), Borda.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `filePath` | string |  | Image to open (closed again unchanged). Default: documentName or the active document. |
+| `documentName` | string |  |  |
+| `cutout` | `auto` · `yes` · `no` |  |  |
+| `method` | `removeBackground` · `selectSubject` |  |  |
+| `border` | number |  | Border width in px (default 3.5 % of the subject's long side). |
+| `borderColor` | string |  | '#RRGGBB' (default white). |
+| `roundness` | number |  | Corner smoothing as a multiple of the border (default 0.8). |
+| `shadow` | boolean |  | Soft drop shadow under the border (default true). |
+| `shadowOpacity` | number |  |  |
+| `rotate` | number |  | Tilt in degrees (e.g. -6) for a stuck-on look. |
+| `documentTitle` | string |  |  |
+| `closeAfter` | boolean |  | With outputPath: close the sticker document after writing the file. |
+| `maxSide` | integer |  | Longest side of the photo before cutting, px (default 2000: a camera photo would make a huge sticker; 0 keeps the size). |
+| `outputPath` | string |  | Image file to write (extension optional). PNG by default. |
+| `format` | `png` · `jpg` · `webp` |  |  Default: `"png"`. |
+| `quality` | integer |  |  |
+| `psdPath` | string |  | Also save the layered result as a PSD copy. |
+
+## `ps_recipe_poster`
+
+Recipe: a finished poster in one of 8 styles, as an editable document: boldType (giant type, one word per line), popColor (bright flat colours, circles, cut-out subject, CTA pill), retroPrint (cream paper, frame, photo in a circle, grain), surreal3D (pastel gradient, shaded spheres, floating subject), splash (dark, colour burst or your splash PNG, heavy tilted title), darkPremium (black, gold halo, reflection, serif), editorial (big photo, serif headline, rule, details) and monoMagazine (full-bleed black-and-white photo, masthead, cover lines). Text is fitted into its box (wrapped and shrunk, warns when it cannot fit). Colours and fonts come from the style, or from a brand kit / style family (kitPath). Pass a photo for the image (cut out automatically where the style needs it). Returns the layers, warnings (missing font, text overflow) and a preview.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `style` | `boldType` · `popColor` · `retroPrint` · `surreal3D` · `splash` · `darkPremium` · `editorial` · `monoMagazine` | yes |  |
+| `title` | string | yes |  |
+| `subtitle` | string |  |  |
+| `details` | string[] |  | Lines such as date, place, price. |
+| `cta` | string |  |  |
+| `imagePath` | string |  |  |
+| `cutout` | boolean |  | false: place the photo whole, no cut-out. Use for landscapes and photos without a clear subject (Photoshop stops on a blocking alert otherwise). |
+| `splashPath` | string |  | splash style: a splash/explosion PNG with transparency to put behind the subject (else coloured drops). |
+| `format` | string |  | Canvas: feed3x4, feed4x5, square1x1, story9x16, reelsCover, link191, youtubeThumb, landscape16x9, a4, a3, a5 (default feed4x5). a3/a4/a5 at 300 ppi. |
+| `width` | integer |  |  |
+| `height` | integer |  |  |
+| `kitPath` | string |  | kit-de-marca.json or 'estilo:<id>' (skills/_shared/estilos.json): overrides the style's colours and fonts. |
+| `colors` | object |  |  |
+| `fonts` | object |  | PostScript or display names (e.g. 'Montserrat ExtraBold'). |
+| `documentTitle` | string |  |  |
+| `outputPath` | string |  | Image file to write (extension optional). PNG by default. |
+| `exportFormat` | `png` · `jpg` · `webp` |  |  Default: `"png"`. |
+| `quality` | integer |  |  |
+| `psdPath` | string |  | Also save the layered result as a PSD copy. |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ps_recipe_product_scene`
+
+Recipe: product photo → product in a scene, editable: flatLay (top view on a solid surface, soft even shadow, light grain), floatingSplash (product floating and tilted, colour glow, drops or your splash PNG, shadow far below), windowShadow (warm wall, window-blind light falling over product and background) and premiumHalo (dark gradient, coloured halo, reflection). Builds on ps_recipe_product_shot (cut-out, Smart Object, safe area) and adds the scene layers. Real liquid splashes need a splash PNG (stock) — generative fill spends credits and is not used here.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `filePath` | string |  |  |
+| `documentName` | string |  |  |
+| `scene` | `flatLay` · `floatingSplash` · `windowShadow` · `premiumHalo` | yes |  |
+| `format` | `feed3x4` · `feed4x5` · `square1x1` · `story9x16` · `reelsCover` · `link191` · `youtubeThumb` · `landscape16x9` |  | Default square1x1. |
+| `width` | integer |  |  |
+| `height` | integer |  |  |
+| `background` | string |  | '#RRGGBB' (default per scene). |
+| `accent` | string |  | '#RRGGBB' glow / drops / halo colour (default the kit's accent, else per scene). |
+| `kitPath` | string |  |  |
+| `splashPath` | string |  |  |
+| `cutout` | `auto` · `yes` · `no` |  |  |
+| `documentTitle` | string |  |  |
+| `outputPath` | string |  | Image file to write (extension optional). PNG by default. |
+| `exportFormat` | `png` · `jpg` · `webp` |  |  Default: `"png"`. |
+| `quality` | integer |  |  |
+| `psdPath` | string |  | Also save the layered result as a PSD copy. |
+
+## `ps_recipe_marketplace_cards`
+
+Recipe: one product photo → the main image for each marketplace by its rules (Mercado Livre 1200 px, Shopee 1024 px, Amazon 2000 px; pure white background, product centred and sized to the required share of the frame, no text or logo) and checks each file (size, product share). Optional secondary info card with headline and benefits (allowed from the 2nd image on). Writes JPGs to outputFolder; the source is not changed. Rules checked 18/12/2026 — they change: re-check the help pages.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `filePath` | string |  |  |
+| `documentName` | string |  |  |
+| `marketplaces` | `mercadolivre` · `shopee` · `amazon`[] |  |  Default: `["mercadolivre","shopee","amazon"]`. |
+| `outputFolder` | string | yes |  |
+| `baseName` | string |  | File name prefix (default the source name). Amazon prefers the product id (ASIN/EAN) as the name. |
+| `cutout` | `auto` · `yes` · `no` |  |  |
+| `benefits` | string[] |  | Info card: up to 6 short benefits. |
+| `headline` | string |  |  |
+| `kitPath` | string |  |  |
+| `keepOpen` | boolean |  | Leave the documents open (default: closed after writing). |
+| `quality` | integer |  |  Default: `90`. |
+
+## `ps_recipe_before_after`
+
+Recipe: before/after image from two photos: sideBySide (halves), split (same framing, the after photo shown on the right of a divider with a handle — for retouch, colour grading, cleaning) or stacked (top/bottom, for stories). Both photos are Smart Objects clipped to frames (move or rescale them to line up), with optional ANTES/DEPOIS pills.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `beforePath` | string | yes |  |
+| `afterPath` | string | yes |  |
+| `layout` | `sideBySide` · `split` · `stacked` |  |  Default: `"split"`. |
+| `format` | string |  | Default square1x1 (story9x16 suits stacked). |
+| `width` | integer |  |  |
+| `height` | integer |  |  |
+| `labels` | string[] |  |  Default: `["Antes","Depois"]`. |
+| `showLabels` | boolean |  |  Default: `true`. |
+| `labelColor` | string |  |  Default: `"#111111"`. |
+| `labelText` | string |  |  Default: `"#FFFFFF"`. |
+| `divider` | string |  |  Default: `"#FFFFFF"`. |
+| `font` | string |  |  Default: `"Arial-BoldMT"`. |
+| `documentTitle` | string |  |  |
+| `outputPath` | string |  | Image file to write (extension optional). PNG by default. |
+| `exportFormat` | `png` · `jpg` · `webp` |  |  Default: `"png"`. |
+| `quality` | integer |  |  |
+| `psdPath` | string |  | Also save the layered result as a PSD copy. |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ps_recipe_batch_watermark`
+
+Recipe: watermark every image of a folder (or a file list) with a logo file or a text — corner, centre or tiled diagonally — and write copies to ANOTHER folder (refused when it is the originals' folder; existing outputs are skipped unless overwrite). The originals are opened and closed without saving. Runs in chunks of 8 files.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `inputFolder` | string |  |  |
+| `files` | string[] |  |  |
+| `outputFolder` | string | yes |  |
+| `logoPath` | string |  | PNG/SVG/AI logo (the light version, for dark or busy photos). |
+| `logoPathDark` | string |  | Dark version of the logo: used on photos whose corner is light (measured per photo). |
+| `text` | string |  | Text watermark (when there is no logo), e.g. '© Studio 2026'. |
+| `font` | string |  |  |
+| `color` | string |  | '#RRGGBB', or 'auto' (default): white on dark corners, near-black on light ones, per photo. Default: `"auto"`. |
+| `position` | `top-left` · `top-right` · `bottom-left` · `bottom-right` · `center` · `tile` |  |  Default: `"bottom-right"`. |
+| `size` | number |  | Logo width as a share of the image width (default 0.18); text height as a share of the short side (default 0.045). |
+| `opacity` | number |  |  Default: `60`. |
+| `margin` | number |  | Share of the short side (default 0.04). |
+| `angle` | number |  | tile: rotation (default -30). |
+| `format` | `same` · `jpg` · `png` |  |  Default: `"same"`. |
+| `quality` | integer |  |  Default: `90`. |
+| `suffix` | string |  |  Default: `""`. |
+| `overwrite` | boolean |  |  Default: `false`. |
+| `maxFiles` | integer |  |  Default: `500`. |
+| `maxSide` | integer |  | Also shrink the copies to this longest side, px (e.g. 2048 for the web; default keeps the size). |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ps_recipe_batch_mockup`
+
+Recipe: one mockup PSD → one image per design. Replaces the contents of the mockup's Smart Object (by name, else the first one) with each file of a folder and exports a JPG/PNG per design to outputFolder. The mockup is opened and closed without saving (or, when it is an open document, put back to its state). Designs should have the Smart Object's proportions.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `mockupPath` | string |  | Mockup PSD/PSB. Or documentName of an open mockup. |
+| `documentName` | string |  |  |
+| `layerName` | string |  | Smart Object that receives the design. |
+| `inputFolder` | string |  |  |
+| `files` | string[] |  |  |
+| `outputFolder` | string | yes |  |
+| `format` | `jpg` · `png` |  |  Default: `"jpg"`. |
+| `quality` | integer |  |  Default: `90`. |
+| `suffix` | string |  |  Default: `"_mockup"`. |
+| `overwrite` | boolean |  |  Default: `false`. |
+| `maxFiles` | integer |  |  Default: `300`. |
+
+## `ps_recipe_id_photo`
+
+Recipe: ID photo from a portrait: cuts the person out, finds the top of the head and the chin from the outline (the neck is the narrowest run below the head), scales so the head has the preset's height, centres it, puts a plain background and writes a 300 ppi JPG, plus a print sheet (10x15 cm) with as many copies as fit and light cut lines. Presets: 3x4 (Brazilian documents), 35x45 (ICAO passport/visa), 5x7, 2x2in (USA). Two calls: the first only measures and returns a picture of the head with the estimated top (red) and chin (blue) lines and grey ticks labelled in source px; look at it (the outline cannot see a chin behind a beard or a neck as wide as the jaw), then call again with chinY/crownY read from the ticks, or confirmHead: true if the lines are right. Official rules (expression, glasses, lighting) are the person's to check; Brazilian passports are photographed at the PF.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `filePath` | string |  |  |
+| `documentName` | string |  |  |
+| `preset` | `3x4` · `5x7` · `35x45` · `2x2in` |  |  Default: `"3x4"`. |
+| `custom` | object |  |  |
+| `dpi` | integer |  |  Default: `300`. |
+| `background` | string |  |  Default: `"#FFFFFF"`. |
+| `crownY` | number |  | Top of the head in the source photo, px (overrides the estimate). |
+| `chinY` | number |  | Chin in the source photo, px. |
+| `outputPath` | string |  |  |
+| `sheet` | `none` · `10x15` · `13x18` |  |  Default: `"10x15"`. |
+| `sheetPath` | string |  | Default: outputPath with '_folha'. |
+| `method` | `removeBackground` · `selectSubject` |  |  |
+| `confirmHead` | boolean |  | true: build with the estimated lines without the check picture (batch, or after you checked them). |
+
+## `ps_image_stack`
+
+Image stack from several shots of the same scene (tripod or hand-held; aligned automatically): median removes people and cars that move between shots (5+ shots work best) and cleans noise, mean smooths noise and water, focus blends a focus series (Auto-Blend, seamless tones) and exposure blends brackets (darkest shot only in the highlights, brightest only in the shadows, editable masks). Opens the files, builds a new document; the files are not changed.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `files` | string[] |  |  |
+| `inputFolder` | string |  |  |
+| `mode` | `median` · `mean` · `focus` · `exposure` · `layers` |  |  Default: `"median"`. |
+| `align` | boolean |  |  Default: `true`. |
+| `cropEdges` | boolean |  | After auto-align, crop to the area every shot covers (no transparent or ghosted edges). Default: `true`. |
+| `documentTitle` | string |  |  |
+| `outputPath` | string |  | Image file to write (extension optional). PNG by default. |
+| `format` | `png` · `jpg` · `webp` |  |  Default: `"png"`. |
+| `quality` | integer |  |  |
+| `psdPath` | string |  | Also save the layered result as a PSD copy. |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ps_recipe_app_screens`
+
+Recipe: App Store / Google Play screenshots: one page per app screenshot with a headline (and subline) on a brand background and the screenshot in a drawn phone (or tablet) frame with rounded screen and shadow. Sizes: ios69 1320x2868, ios65 1284x2778, ipad13 2064x2752, android 1080x1920. Writes numbered files to outputFolder without transparency (the stores refuse alpha).
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `screenshots` | string[] | yes |  |
+| `headlines` | string[] |  | One per screenshot (short benefit, 2–5 words). |
+| `sublines` | string[] |  |  |
+| `platform` | `ios69` · `ios65` · `ipad13` · `android` |  |  Default: `"ios69"`. |
+| `outputFolder` | string |  |  |
+| `kitPath` | string |  |  |
+| `background` | string |  |  |
+| `background2` | string |  | Second colour for a vertical gradient. |
+| `textColor` | string |  |  |
+| `deviceColor` | string |  |  Default: `"#111111"`. |
+| `fonts` | object |  |  |
+| `format` | `png` · `jpg` |  |  Default: `"png"`. |
+| `keepOpen` | boolean |  |  Default: `false`. |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ps_content_aware_fill`
+
+AI, free (no generative credits; runs on this computer): Content-Aware Fill on a pixel layer — removes an object or fills a hole from the surrounding pixels. Area: the current selection, or bounds { x, y, width, height }; expand grows it a few px so no edge is left. Works on a copy of the layer by default (onCopy), so the original stays below.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `layerId` | integer |  |  |
+| `layerName` | string |  | Pixel layer to fill (default: the active layer). |
+| `artboard` | string |  |  |
+| `bounds` | object |  | Area in document px (x/y = top-left). |
+| `expand` | number |  | Grow the area by this many px before filling. Default: `4`. |
+| `colorAdaptation` | boolean |  |  Default: `true`. |
+| `onCopy` | boolean |  | Fill a duplicate named '<layer> (preenchido)'; false fills the layer itself. Default: `true`. |
+| `newLayerName` | string |  |  |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ps_sky_replacement`
+
+AI, free (no generative credits; runs on this computer): Edit > Sky Replacement on a photo layer. Detects the sky and puts in Photoshop's built-in blue sky, or your own image (skyFile). Result: an editable 'Sky Replacement Group' (sky, foreground lighting and colour layers, masks) above the photo, or a duplicate of the photo (output duplicateLayer).
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `layerId` | integer |  |  |
+| `layerName` | string |  | Photo layer (default: the active layer). |
+| `artboard` | string |  |  |
+| `skyFile` | string |  | Absolute path of a sky image (jpg/png/psd). Default: built-in preset BlueSky001. |
+| `presetId` | string |  | Advanced: id of a built-in sky preset (with presetName). |
+| `presetName` | string |  |  |
+| `shiftEdge` | number |  |  Default: `0`. |
+| `fadeEdge` | number |  |  Default: `50`. |
+| `brightness` | number |  |  Default: `0`. |
+| `temperature` | number |  |  Default: `0`. |
+| `lightingMode` | `multiply` · `screen` |  |  Default: `"multiply"`. |
+| `lightingAdjustment` | number |  | Foreground lighting, %. Default: `50`. |
+| `edgeLighting` | number |  |  Default: `0`. |
+| `colorAdjustment` | number |  | Harmonize the foreground with the sky colour, %. Default: `50`. |
+| `output` | `newLayers` · `duplicateLayer` |  |  Default: `"newLayers"`. |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ps_generative`
+
+AI with CREDITS (Adobe Firefly; spends the person's generative credits; needs an Adobe account with a plan that has them). ASK THE PERSON FIRST and send confirmCredits: true only after a yes. operation fill = Generative Fill with a prompt in the selection or bounds; remove = Generative Remove of what is selected; expand = Generative Expand (adds expandBy px on each side and fills them, optional prompt); generate = Generate Image in the selection/bounds or the whole canvas. The result is a Generative layer with variations in the Properties panel. For removing objects without credits use ps_content_aware_fill.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `operation` | `fill` · `remove` · `expand` · `generate` | yes |  |
+| `prompt` | string |  | Required for fill and generate; optional for expand; ignored for remove. |
+| `bounds` | object |  | Area in document px (x/y = top-left). |
+| `expand` | number |  | fill/remove: grow the selection by this many px. |
+| `expandBy` | object |  | expand: px to add on each side. |
+| `layerId` | integer |  |  |
+| `layerName` | string |  |  |
+| `waitMs` | integer |  | How long to wait for Firefly to finish. Default: `90000`. |
+| `confirmCredits` | boolean |  | true only after the person agreed to spend generative credits on this. |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |

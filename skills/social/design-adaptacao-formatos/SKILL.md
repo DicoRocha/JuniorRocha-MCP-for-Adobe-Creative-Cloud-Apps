@@ -1,6 +1,12 @@
 ---
 name: design-adaptacao-formatos
 description: Derivar uma arte-chave para outros formatos (4:5 → 9:16, 1:1, 1,91:1, A5/A4 impresso) recompondo, não esticando — reenquadrar a foto, mover a hierarquia, ajustar tamanhos de tipo e zonas seguras, em Photoshop, Illustrator ou InDesign. Use quando o pedido pedir "versão story", "todos os formatos", "adapta para…", ou numa campanha multipeça.
+entrega: "Arte-chave recomposta para outros formatos sem esticar"
+pecas: "adaptação de formatos"
+fornecer: "obrigatório: a arte-chave"
+exemplos: "Adapta esse post para story | Faz as versões 1:1 e 9:16"
+vizinhas: "ps_recipe_social_set (todos os formatos de uma vez)"
+depois: "qa-revisao-visual"
 ---
 
 # design-adaptacao-formatos — recompor para cada proporção

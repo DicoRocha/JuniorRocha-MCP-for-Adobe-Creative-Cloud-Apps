@@ -1,6 +1,12 @@
 ---
 name: plan-briefing
 description: Montar o briefing de qualquer trabalho de agência (peça, série ou campanha) antes de abrir um app — objetivo, público, oferta, mensagem única, prova, restrições do segmento, formatos e aprovação — e gravar em 00_briefing/briefing.md. Use quando o pedido não traz objetivo, público ou formato, ou quando for uma campanha.
+entrega: "Briefing completo gravado antes de abrir um app"
+pecas: "briefing"
+fornecer: "obrigatório: o pedido do cliente"
+exemplos: "Monta o briefing dessa campanha | O que falta saber antes de começar?"
+vizinhas: "plan-conceito-criativo (próximo passo)"
+depois: "plan-conceito-criativo"
 ---
 
 # plan-briefing — o mínimo para começar

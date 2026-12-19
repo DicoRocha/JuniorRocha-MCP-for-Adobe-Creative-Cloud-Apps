@@ -1,0 +1,826 @@
+{
+  "versao": 1,
+  "descricao": "Famílias de estilo genéricas (nenhuma imita marca real). Papéis de cor e fontes iguais aos do kit de marca: use com kitPath 'estilo:<id>' ou com \"estilo\" no kit-de-marca.json. Fontes do Windows por padrão; troque no kit pelas da marca.",
+  "estilos": [
+    {
+      "id": "editorial",
+      "nome": "Editorial",
+      "quando": "Conteúdo de opinião, carrossel educativo, revista, marca pessoal que escreve",
+      "palavras": "revista, artigo, opinião, serifa, jornal",
+      "cores": {
+        "fundo": "#F7F4EE",
+        "superficie": "#FFFFFF",
+        "texto": "#161616",
+        "textoSecundario": "#4A4A4A",
+        "destaque": "#B3261E"
+      },
+      "fontes": {
+        "titulo": "Georgia-Bold",
+        "corpo": "Georgia",
+        "rotulo": "SegoeUI-Semibold"
+      },
+      "espacamento": {
+        "margem": "8% do lado menor",
+        "grade": "12 colunas, texto em 7",
+        "ritmo": "título grande, muito respiro, uma imagem forte"
+      },
+      "forma": {
+        "cantos": "retos",
+        "bordas": "fio fino de 1 px",
+        "sombras": "nenhuma"
+      },
+      "motion": {
+        "ritmo": "calmo",
+        "easing": "suave (ease out)",
+        "entrada": "0,6 s, palavras sobem 20 px e aparecem"
+      },
+      "foto": {
+        "look": "natural, contraste médio, leve dessaturação",
+        "lightroom": "perfil Adobe Standard, Clareza 0, Vibração -10"
+      },
+      "evitar": [
+        "mais de duas famílias de fonte",
+        "texto justificado em coluna estreita"
+      ]
+    },
+    {
+      "id": "minimalista",
+      "nome": "Minimalista",
+      "quando": "Produto premium, tecnologia, arquitetura, quando a peça tem uma ideia só",
+      "palavras": "clean, limpo, simples, branco, essencial",
+      "cores": {
+        "fundo": "#FFFFFF",
+        "superficie": "#F4F5F6",
+        "texto": "#1C1F23",
+        "textoSecundario": "#5F6670",
+        "destaque": "#3D5A80"
+      },
+      "fontes": {
+        "titulo": "SegoeUI-Light",
+        "corpo": "SegoeUI",
+        "rotulo": "SegoeUI-Semibold"
+      },
+      "espacamento": {
+        "margem": "12% do lado menor",
+        "grade": "4 colunas",
+        "ritmo": "um elemento por peça, 60% de vazio"
+      },
+      "forma": {
+        "cantos": "retos ou 4 px",
+        "bordas": "nenhuma",
+        "sombras": "nenhuma"
+      },
+      "motion": {
+        "ritmo": "lento",
+        "easing": "suave",
+        "entrada": "0,8 s, só opacidade e 10 px"
+      },
+      "foto": {
+        "look": "claro, sombras abertas, fundo limpo",
+        "lightroom": "Exposição +0,3, Sombras +30, Saturação -15"
+      },
+      "evitar": [
+        "ícones decorativos",
+        "mais de uma cor de destaque"
+      ]
+    },
+    {
+      "id": "brutalista",
+      "nome": "Brutalista",
+      "quando": "Moda, música, arte, marca jovem que quer parecer crua",
+      "palavras": "cru, bruto, grid à mostra, mono, raw",
+      "cores": {
+        "fundo": "#EDEDED",
+        "superficie": "#FFFFFF",
+        "texto": "#0A0A0A",
+        "textoSecundario": "#3A3A3A",
+        "destaque": "#E10600"
+      },
+      "fontes": {
+        "titulo": "Arial-Black",
+        "corpo": "Consolas",
+        "rotulo": "Consolas-Bold"
+      },
+      "espacamento": {
+        "margem": "4% do lado menor",
+        "grade": "à mostra, com fios",
+        "ritmo": "blocos densos, texto encostando nas bordas"
+      },
+      "forma": {
+        "cantos": "retos",
+        "bordas": "2 a 4 px preto",
+        "sombras": "nenhuma"
+      },
+      "motion": {
+        "ritmo": "seco",
+        "easing": "linear ou corte",
+        "entrada": "corte seco ou 0,15 s sem easing"
+      },
+      "foto": {
+        "look": "flash direto, contraste alto, granulado",
+        "lightroom": "Contraste +40, Textura +20, Granulação 30"
+      },
+      "evitar": [
+        "degradê",
+        "cantos arredondados"
+      ]
+    },
+    {
+      "id": "neobrutalismo",
+      "nome": "Neobrutalismo",
+      "quando": "Apps, cursos, SaaS e marcas divertidas em redes sociais",
+      "palavras": "neo brutalismo, borda grossa, sombra dura, colorido",
+      "cores": {
+        "fundo": "#FFF4D6",
+        "superficie": "#FFFFFF",
+        "texto": "#111111",
+        "textoSecundario": "#3B3B3B",
+        "destaque": "#D6336C"
+      },
+      "fontes": {
+        "titulo": "Arial-Black",
+        "corpo": "ArialMT",
+        "rotulo": "Arial-BoldMT"
+      },
+      "espacamento": {
+        "margem": "6% do lado menor",
+        "grade": "cartões alinhados",
+        "ritmo": "cartões com borda e sombra deslocada"
+      },
+      "forma": {
+        "cantos": "8 px",
+        "bordas": "3 px preto",
+        "sombras": "dura, deslocada 6 px x 6 px, sem desfoque"
+      },
+      "motion": {
+        "ritmo": "saltitante",
+        "easing": "overshoot curto",
+        "entrada": "0,35 s com 8% de overshoot"
+      },
+      "foto": {
+        "look": "recortes de produto ou pessoa sobre cor chapada",
+        "lightroom": "Vibração +15, Contraste +15"
+      },
+      "evitar": [
+        "sombra desfocada",
+        "paleta escura"
+      ]
+    },
+    {
+      "id": "glassmorphism",
+      "nome": "Glassmorphism",
+      "quando": "Tecnologia, fintech, dashboards e lançamentos de app",
+      "palavras": "vidro, fosco, translúcido, blur, tech",
+      "cores": {
+        "fundo": "#0F1530",
+        "superficie": "#2A3260",
+        "texto": "#FFFFFF",
+        "textoSecundario": "#C3C9E8",
+        "destaque": "#7CE0FF"
+      },
+      "fontes": {
+        "titulo": "SegoeUI-Semibold",
+        "corpo": "SegoeUI",
+        "rotulo": "SegoeUI-Semibold"
+      },
+      "espacamento": {
+        "margem": "8% do lado menor",
+        "grade": "cartões flutuando sobre um fundo com manchas de cor",
+        "ritmo": "profundidade em 2 ou 3 camadas"
+      },
+      "forma": {
+        "cantos": "20 a 28 px",
+        "bordas": "1 px branco a 30%",
+        "sombras": "suave e larga; painel com desfoque do fundo e 15% de branco"
+      },
+      "motion": {
+        "ritmo": "fluido",
+        "easing": "suave",
+        "entrada": "0,7 s, painéis sobem e o desfoque aumenta"
+      },
+      "foto": {
+        "look": "fundos abstratos coloridos e desfocados",
+        "lightroom": "Temperatura fria, Vibração +20"
+      },
+      "evitar": [
+        "texto pequeno sobre vidro sem contraste",
+        "vidro sobre fundo liso (não aparece)"
+      ]
+    },
+    {
+      "id": "claymorphism",
+      "nome": "Claymorphism",
+      "quando": "Infantil, educação, apps leves, ilustração 3D fofa",
+      "palavras": "massinha, 3D fofo, pastel, inflado",
+      "cores": {
+        "fundo": "#F3E8FF",
+        "superficie": "#FFFFFF",
+        "texto": "#3B2A5A",
+        "textoSecundario": "#6E5A8C",
+        "destaque": "#C2185B"
+      },
+      "fontes": {
+        "titulo": "TrebuchetMS-Bold",
+        "corpo": "TrebuchetMS",
+        "rotulo": "TrebuchetMS-Bold"
+      },
+      "espacamento": {
+        "margem": "8% do lado menor",
+        "grade": "livre, elementos grandes",
+        "ritmo": "poucos objetos grandes e arredondados"
+      },
+      "forma": {
+        "cantos": "32 px ou mais",
+        "bordas": "nenhuma",
+        "sombras": "interna clara em cima e externa suave embaixo"
+      },
+      "motion": {
+        "ritmo": "elástico",
+        "easing": "overshoot com quique",
+        "entrada": "0,5 s, escala de 80% a 100% com quique"
+      },
+      "foto": {
+        "look": "luz suave e difusa, sem sombras duras",
+        "lightroom": "Contraste -10, Realces -20"
+      },
+      "evitar": [
+        "cantos retos",
+        "preto puro"
+      ]
+    },
+    {
+      "id": "retro",
+      "nome": "Retrô anos 70",
+      "quando": "Café, cerveja artesanal, música, eventos com nostalgia",
+      "palavras": "retro, anos 70, setentista, nostalgia, groovy",
+      "cores": {
+        "fundo": "#F4E3C1",
+        "superficie": "#FBF1DC",
+        "texto": "#3A2416",
+        "textoSecundario": "#6B4A33",
+        "destaque": "#B5441A"
+      },
+      "fontes": {
+        "titulo": "Georgia-Bold",
+        "corpo": "Georgia",
+        "rotulo": "TrebuchetMS-Bold"
+      },
+      "espacamento": {
+        "margem": "6% do lado menor",
+        "grade": "central, faixas curvas",
+        "ritmo": "faixas de cor paralelas, títulos grandes"
+      },
+      "forma": {
+        "cantos": "arredondados e pílulas",
+        "bordas": "nenhuma",
+        "sombras": "nenhuma"
+      },
+      "motion": {
+        "ritmo": "balanço",
+        "easing": "suave com leve overshoot",
+        "entrada": "0,6 s, faixas deslizam em sequência"
+      },
+      "foto": {
+        "look": "quente, desbotado, pretos levantados",
+        "lightroom": "Temperatura +15, Curva com preto em 20, Granulação 25"
+      },
+      "evitar": [
+        "neon",
+        "sans geométrica fria"
+      ]
+    },
+    {
+      "id": "vintage",
+      "nome": "Vintage impresso",
+      "quando": "Barbearia, produtos artesanais, rótulos, convites clássicos",
+      "palavras": "antigo, impresso, tipografia clássica, rótulo, papel velho, barbearia, artesanal",
+      "cores": {
+        "fundo": "#EFE6D2",
+        "superficie": "#F7F0E1",
+        "texto": "#2B2620",
+        "textoSecundario": "#5C5246",
+        "destaque": "#8C2F1B"
+      },
+      "fontes": {
+        "titulo": "TimesNewRomanPS-BoldMT",
+        "corpo": "PalatinoLinotype-Roman",
+        "rotulo": "TimesNewRomanPS-BoldMT"
+      },
+      "espacamento": {
+        "margem": "8% do lado menor",
+        "grade": "simétrica, centralizada",
+        "ritmo": "molduras, ornamentos e fios duplos"
+      },
+      "forma": {
+        "cantos": "retos ou chanfrados",
+        "bordas": "fio duplo",
+        "sombras": "nenhuma"
+      },
+      "motion": {
+        "ritmo": "lento",
+        "easing": "suave",
+        "entrada": "0,8 s, revela como tinta"
+      },
+      "foto": {
+        "look": "sépia leve, grão, vinheta",
+        "lightroom": "Divisão de tons sépia, Granulação 35, Vinheta -20"
+      },
+      "evitar": [
+        "cores saturadas digitais",
+        "fontes sans modernas no título"
+      ]
+    },
+    {
+      "id": "luxo",
+      "nome": "Luxo",
+      "quando": "Joias, perfumes, imóveis de alto padrão, gastronomia fina",
+      "palavras": "premium, sofisticado, dourado, exclusivo, alto padrão",
+      "cores": {
+        "fundo": "#0E0E0E",
+        "superficie": "#1A1A1A",
+        "texto": "#F5F1E8",
+        "textoSecundario": "#BDB6A8",
+        "destaque": "#C9A45C"
+      },
+      "fontes": {
+        "titulo": "PalatinoLinotype-Roman",
+        "corpo": "SegoeUI-Light",
+        "rotulo": "SegoeUI-Light"
+      },
+      "espacamento": {
+        "margem": "14% do lado menor",
+        "grade": "centralizada",
+        "ritmo": "muito espaço, título em caixa alta com espaçamento 200"
+      },
+      "forma": {
+        "cantos": "retos",
+        "bordas": "fio dourado fino",
+        "sombras": "nenhuma"
+      },
+      "motion": {
+        "ritmo": "lento",
+        "easing": "suave longo",
+        "entrada": "1,0 s, opacidade e leve escala de 102% a 100%"
+      },
+      "foto": {
+        "look": "escuro, luz recortada, reflexos",
+        "lightroom": "Exposição -0,3, Pretos -20, Saturação -10"
+      },
+      "evitar": [
+        "muitas informações",
+        "preço em destaque gritante"
+      ]
+    },
+    {
+      "id": "doodle",
+      "nome": "Doodle",
+      "quando": "Educação, infantil, cafés, posts descontraídos",
+      "palavras": "rabisco, desenhado à mão, caderno, divertido",
+      "cores": {
+        "fundo": "#FFFDF5",
+        "superficie": "#FFFFFF",
+        "texto": "#1E1E1E",
+        "textoSecundario": "#4D4D4D",
+        "destaque": "#0B7285"
+      },
+      "fontes": {
+        "titulo": "InkFree",
+        "corpo": "Candara",
+        "rotulo": "Candara-Bold"
+      },
+      "espacamento": {
+        "margem": "6% do lado menor",
+        "grade": "livre",
+        "ritmo": "rabiscos, setas e sublinhados à mão em volta do conteúdo"
+      },
+      "forma": {
+        "cantos": "irregulares",
+        "bordas": "traço à mão 2 px",
+        "sombras": "nenhuma"
+      },
+      "motion": {
+        "ritmo": "brincalhão",
+        "easing": "overshoot",
+        "entrada": "traços se desenham (trim path) em 0,6 s"
+      },
+      "foto": {
+        "look": "claro e alegre",
+        "lightroom": "Vibração +20, Exposição +0,2"
+      },
+      "evitar": [
+        "muitos rabiscos competindo com o texto",
+        "fonte manuscrita no corpo longo"
+      ]
+    },
+    {
+      "id": "pontilhado",
+      "nome": "Pontilhado (retícula)",
+      "quando": "Pop art, quadrinhos, música, promoções chamativas",
+      "palavras": "halftone, retícula, pop art, quadrinho, pontos",
+      "cores": {
+        "fundo": "#FDF6E3",
+        "superficie": "#FFFFFF",
+        "texto": "#1B1B3A",
+        "textoSecundario": "#3E3E64",
+        "destaque": "#D62839"
+      },
+      "fontes": {
+        "titulo": "Arial-Black",
+        "corpo": "ArialMT",
+        "rotulo": "Arial-Black"
+      },
+      "espacamento": {
+        "margem": "5% do lado menor",
+        "grade": "diagonal",
+        "ritmo": "retícula grande em uma área, contorno grosso nos recortes"
+      },
+      "forma": {
+        "cantos": "retos",
+        "bordas": "contorno preto 4 px",
+        "sombras": "retícula no lugar da sombra"
+      },
+      "motion": {
+        "ritmo": "enérgico",
+        "easing": "corte ou overshoot curto",
+        "entrada": "0,3 s, carimbo com escala de 130% a 100%"
+      },
+      "foto": {
+        "look": "contraste alto, cores chapadas",
+        "lightroom": "Contraste +35, Saturação +15"
+      },
+      "evitar": [
+        "retícula atrás de texto pequeno",
+        "fotos com muito detalhe"
+      ]
+    },
+    {
+      "id": "hud",
+      "nome": "HUD / interface tech",
+      "quando": "Games, tecnologia, cibersegurança, ficção científica, dados",
+      "palavras": "hud, futurista, sci-fi, interface, holograma, tech",
+      "cores": {
+        "fundo": "#05080F",
+        "superficie": "#0E1624",
+        "texto": "#D7F9FF",
+        "textoSecundario": "#8AA6B5",
+        "destaque": "#00E5FF"
+      },
+      "fontes": {
+        "titulo": "SegoeUI-Semibold",
+        "corpo": "Consolas",
+        "rotulo": "Consolas"
+      },
+      "espacamento": {
+        "margem": "5% do lado menor",
+        "grade": "cantoneiras e réguas",
+        "ritmo": "rótulos pequenos em mono, números grandes"
+      },
+      "forma": {
+        "cantos": "chanfrados",
+        "bordas": "1 px ciano",
+        "sombras": "brilho (glow) leve no destaque"
+      },
+      "motion": {
+        "ritmo": "preciso",
+        "easing": "rápido com parada seca",
+        "entrada": "0,25 s, linhas se desenham e texto digita"
+      },
+      "foto": {
+        "look": "frio, escuro, com reflexos azuis",
+        "lightroom": "Temperatura -20, Matiz +5, Pretos -15"
+      },
+      "evitar": [
+        "brilho em tudo",
+        "fonte manuscrita"
+      ]
+    },
+    {
+      "id": "elegante",
+      "nome": "Elegante",
+      "quando": "Casamento, beleza, moda feminina, clínicas estéticas",
+      "palavras": "delicado, refinado, clean quente, convite",
+      "cores": {
+        "fundo": "#FAF7F2",
+        "superficie": "#FFFFFF",
+        "texto": "#2E2A26",
+        "textoSecundario": "#6A625A",
+        "destaque": "#8E5B42"
+      },
+      "fontes": {
+        "titulo": "Constantia",
+        "corpo": "Corbel",
+        "rotulo": "Corbel"
+      },
+      "espacamento": {
+        "margem": "10% do lado menor",
+        "grade": "centralizada",
+        "ritmo": "título em serifa, rótulo em caixa alta espaçada"
+      },
+      "forma": {
+        "cantos": "retos ou arco",
+        "bordas": "fio fino",
+        "sombras": "nenhuma"
+      },
+      "motion": {
+        "ritmo": "suave",
+        "easing": "suave longo",
+        "entrada": "0,9 s, opacidade com 12 px"
+      },
+      "foto": {
+        "look": "luz natural, pele suave, tons quentes",
+        "lightroom": "Temperatura +8, Clareza -10, Realces -15"
+      },
+      "evitar": [
+        "preto puro",
+        "mais de uma cor forte"
+      ]
+    },
+    {
+      "id": "suico",
+      "nome": "Suíço (estilo internacional)",
+      "quando": "Arquitetura, design, eventos culturais, relatórios",
+      "palavras": "suíço, internacional, grid, helvético, bauhaus",
+      "cores": {
+        "fundo": "#FFFFFF",
+        "superficie": "#F2F2F2",
+        "texto": "#111111",
+        "textoSecundario": "#555555",
+        "destaque": "#D7192A"
+      },
+      "fontes": {
+        "titulo": "Arial-BoldMT",
+        "corpo": "ArialMT",
+        "rotulo": "Arial-BoldMT"
+      },
+      "espacamento": {
+        "margem": "6% do lado menor",
+        "grade": "modular rígida, alinhamento à esquerda",
+        "ritmo": "hierarquia por tamanho, assimetria"
+      },
+      "forma": {
+        "cantos": "retos",
+        "bordas": "nenhuma",
+        "sombras": "nenhuma"
+      },
+      "motion": {
+        "ritmo": "preciso",
+        "easing": "rápido e seco",
+        "entrada": "0,3 s, blocos deslizam ao longo da grade"
+      },
+      "foto": {
+        "look": "preto e branco ou cor pura",
+        "lightroom": "Perfil Monocromático ou Saturação -20, Contraste +20"
+      },
+      "evitar": [
+        "texto centralizado",
+        "ornamentos"
+      ]
+    },
+    {
+      "id": "revista-mono",
+      "nome": "Revista monocromática",
+      "quando": "Moda, retratos, campanhas de marca pessoal",
+      "palavras": "preto e branco, monocromático, fashion, revista",
+      "cores": {
+        "fundo": "#F2F2F2",
+        "superficie": "#FFFFFF",
+        "texto": "#121212",
+        "textoSecundario": "#5E5E5E",
+        "destaque": "#000000"
+      },
+      "fontes": {
+        "titulo": "Georgia-Bold",
+        "corpo": "ArialMT",
+        "rotulo": "Arial-BoldMT"
+      },
+      "espacamento": {
+        "margem": "6% do lado menor",
+        "grade": "capa de revista: título no topo, foto sangrando",
+        "ritmo": "foto domina, título sobreposto"
+      },
+      "forma": {
+        "cantos": "retos",
+        "bordas": "nenhuma",
+        "sombras": "nenhuma"
+      },
+      "motion": {
+        "ritmo": "editorial",
+        "easing": "suave",
+        "entrada": "0,6 s, máscara revela a foto"
+      },
+      "foto": {
+        "look": "preto e branco de alto contraste",
+        "lightroom": "Monocromático, Contraste +30, Granulação 20"
+      },
+      "evitar": [
+        "cor de destaque",
+        "foto colorida"
+      ]
+    },
+    {
+      "id": "editorial-quente",
+      "nome": "Editorial quente",
+      "quando": "Gastronomia, viagem, bem-estar, marcas com conteúdo longo",
+      "palavras": "quente, terroso, aconchegante, editorial",
+      "cores": {
+        "fundo": "#FBF1E6",
+        "superficie": "#FFFFFF",
+        "texto": "#3B1F14",
+        "textoSecundario": "#6E4E3E",
+        "destaque": "#B23A0B"
+      },
+      "fontes": {
+        "titulo": "Cambria-Bold",
+        "corpo": "Cambria",
+        "rotulo": "Corbel-Bold"
+      },
+      "espacamento": {
+        "margem": "8% do lado menor",
+        "grade": "duas colunas",
+        "ritmo": "foto grande e texto em bloco ao lado"
+      },
+      "forma": {
+        "cantos": "4 px",
+        "bordas": "nenhuma",
+        "sombras": "nenhuma"
+      },
+      "motion": {
+        "ritmo": "calmo",
+        "easing": "suave",
+        "entrada": "0,7 s, sobe 16 px"
+      },
+      "foto": {
+        "look": "quente, luz de fim de tarde",
+        "lightroom": "Temperatura +12, Matiz +4, Vibração +10"
+      },
+      "evitar": [
+        "azul frio",
+        "fundo branco puro"
+      ]
+    },
+    {
+      "id": "laranja-direto",
+      "nome": "Varejo direto",
+      "quando": "Ofertas, promoções, varejo e anúncios de conversão",
+      "palavras": "oferta, promoção, varejo, preço, desconto, chamativo",
+      "cores": {
+        "fundo": "#FFFFFF",
+        "superficie": "#FF7A00",
+        "texto": "#141414",
+        "textoSecundario": "#4A4A4A",
+        "destaque": "#C2410C"
+      },
+      "fontes": {
+        "titulo": "Impact",
+        "corpo": "Arial-BoldMT",
+        "rotulo": "Arial-Black"
+      },
+      "espacamento": {
+        "margem": "5% do lado menor",
+        "grade": "preço em destaque, produto grande",
+        "ritmo": "denso, pouca frase, botão claro"
+      },
+      "forma": {
+        "cantos": "8 px",
+        "bordas": "nenhuma",
+        "sombras": "curta e dura no botão"
+      },
+      "motion": {
+        "ritmo": "rápido",
+        "easing": "overshoot curto",
+        "entrada": "0,25 s, preço entra com escala e quique"
+      },
+      "foto": {
+        "look": "produto recortado e bem iluminado",
+        "lightroom": "Exposição +0,2, Vibração +20, Nitidez 50"
+      },
+      "evitar": [
+        "mais de três informações",
+        "letras miúdas sem contraste"
+      ]
+    },
+    {
+      "id": "organico",
+      "nome": "Natural e orgânico",
+      "quando": "Alimentos naturais, cosmética natural, sustentabilidade",
+      "palavras": "natural, orgânico, verde, sustentável, terra",
+      "cores": {
+        "fundo": "#F1EEE4",
+        "superficie": "#FAF8F2",
+        "texto": "#2F3B2C",
+        "textoSecundario": "#5B6656",
+        "destaque": "#55702F"
+      },
+      "fontes": {
+        "titulo": "Candara-Bold",
+        "corpo": "Candara",
+        "rotulo": "Candara-Bold"
+      },
+      "espacamento": {
+        "margem": "8% do lado menor",
+        "grade": "livre com formas orgânicas",
+        "ritmo": "formas arredondadas e texturas de papel"
+      },
+      "forma": {
+        "cantos": "orgânicos",
+        "bordas": "nenhuma",
+        "sombras": "nenhuma"
+      },
+      "motion": {
+        "ritmo": "suave",
+        "easing": "suave",
+        "entrada": "0,8 s, formas crescem como folhas"
+      },
+      "foto": {
+        "look": "luz natural, verdes suaves",
+        "lightroom": "Verdes: Saturação -15, Luminância +10; Temperatura +5"
+      },
+      "evitar": [
+        "neon",
+        "plástico brilhante"
+      ]
+    },
+    {
+      "id": "neon-noturno",
+      "nome": "Neon noturno",
+      "quando": "Festas, música eletrônica, games, bares",
+      "palavras": "neon, noite, balada, brilho, synthwave",
+      "cores": {
+        "fundo": "#0B0614",
+        "superficie": "#1A1030",
+        "texto": "#F8F5FF",
+        "textoSecundario": "#B9AEDB",
+        "destaque": "#FF2BD6"
+      },
+      "fontes": {
+        "titulo": "TrebuchetMS-Bold",
+        "corpo": "TrebuchetMS",
+        "rotulo": "TrebuchetMS-Bold"
+      },
+      "espacamento": {
+        "margem": "6% do lado menor",
+        "grade": "central",
+        "ritmo": "um título brilhante, fundo escuro"
+      },
+      "forma": {
+        "cantos": "arredondados",
+        "bordas": "linha neon 2 px",
+        "sombras": "brilho (glow) colorido"
+      },
+      "motion": {
+        "ritmo": "pulsante",
+        "easing": "na batida",
+        "entrada": "0,2 s com cintilação"
+      },
+      "foto": {
+        "look": "noturno, luzes coloridas",
+        "lightroom": "Temperatura -10, Matiz +20, Vibração +25"
+      },
+      "evitar": [
+        "fundo claro",
+        "mais de duas cores neon"
+      ]
+    },
+    {
+      "id": "corporativo",
+      "nome": "Corporativo limpo",
+      "quando": "Empresas, B2B, relatórios, apresentações institucionais",
+      "palavras": "corporativo, institucional, empresa, profissional, b2b",
+      "cores": {
+        "fundo": "#FFFFFF",
+        "superficie": "#F3F6FA",
+        "texto": "#1F2A37",
+        "textoSecundario": "#526070",
+        "destaque": "#1D4ED8"
+      },
+      "fontes": {
+        "titulo": "SegoeUI-Bold",
+        "corpo": "SegoeUI",
+        "rotulo": "SegoeUI-Semibold"
+      },
+      "espacamento": {
+        "margem": "7% do lado menor",
+        "grade": "12 colunas",
+        "ritmo": "título, apoio e um dado em destaque"
+      },
+      "forma": {
+        "cantos": "6 px",
+        "bordas": "1 px cinza claro",
+        "sombras": "suave"
+      },
+      "motion": {
+        "ritmo": "objetivo",
+        "easing": "suave",
+        "entrada": "0,5 s, sobe 12 px"
+      },
+      "foto": {
+        "look": "pessoas reais em ambiente de trabalho, luz neutra",
+        "lightroom": "Perfil Adobe Neutral, Temperatura neutra"
+      },
+      "evitar": [
+        "banco de imagens óbvio (aperto de mão)",
+        "muitas cores"
+      ]
+    }
+  ]
+}

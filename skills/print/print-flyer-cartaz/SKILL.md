@@ -1,6 +1,12 @@
 ---
 name: print-flyer-cartaz
 description: Receita de flyer (A5/A4/DL, frente e verso) e cartaz (A3/A2/grande formato) no InDesign — leitura em 3 segundos ou a distância, foto que se dissolve no fundo, hierarquia, QR code, verso com informação prática, PDF/X com sangria e marcas. Use depois de print-fundamentos, para qualquer peça impressa de uma folha.
+entrega: "Flyer ou cartaz com leitura rápida e PDF/X com sangria"
+pecas: "flyer, cartaz"
+fornecer: "obrigatório: textos e imagem principal"
+exemplos: "Faz um flyer A5 frente e verso | Cria o cartaz do evento"
+vizinhas: "print-brochura-folder (com dobra)"
+depois: "qa-preflight-entrega"
 ---
 
 # print-flyer-cartaz — uma folha que se lê de passagem

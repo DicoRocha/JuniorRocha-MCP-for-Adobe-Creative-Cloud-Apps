@@ -1,6 +1,12 @@
 ---
 name: roteiro-ugc
 description: Roteirizar vídeo UGC (conteúdo de criador/cliente com cara nativa de rede social) — review, unboxing, tutorial, "3 motivos", antes e depois, dia a dia — com gancho falado, roteiro em tópicos para soar natural e lista de planos de celular. Use para criadores, depoimentos caseiros e anúncios com cara orgânica.
+entrega: "Roteiro em tópicos para UGC soar natural, com gancho falado e planos"
+pecas: "UGC"
+fornecer: "obrigatório: produto e formato (review, unboxing...)"
+exemplos: "Roteiro de unboxing | Faz um UGC de 3 motivos"
+vizinhas: "roteiro-reels-shorts (roteiro fechado)"
+depois: "video-ugc"
 ---
 
 # roteiro-ugc — natural, mas planejado

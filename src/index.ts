@@ -3,6 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { AdobeAppId, ALL_ADOBE_APPS } from "./core/types.js";
 import { logger, LogLevel } from "./core/logger.js";
 import { createAdobeMcpServer } from "./server.js";
+import { parseFlag } from "./core/ai-policy.js";
 
 export function parseEnabledAppsArg(rawArg?: string): AdobeAppId[] {
   if (!rawArg || rawArg.trim().toLowerCase() === "all") {
@@ -40,8 +41,36 @@ export function parseEnabledAppsArg(rawArg?: string): AdobeAppId[] {
   return selected.size > 0 ? Array.from(selected) : [...ALL_ADOBE_APPS];
 }
 
+/** Checkbox per app in the extension settings (JRADB_MCP_APP_PHOTOSHOP=true ...); undefined when none was set. */
+export const APP_FLAG_ENV: Readonly<Record<AdobeAppId, string>> = {
+  photoshop: "JRADB_MCP_APP_PHOTOSHOP",
+  illustrator: "JRADB_MCP_APP_ILLUSTRATOR",
+  indesign: "JRADB_MCP_APP_INDESIGN",
+  lightroom: "JRADB_MCP_APP_LIGHTROOM",
+  "after-effects": "JRADB_MCP_APP_AFTER_EFFECTS",
+  premiere: "JRADB_MCP_APP_PREMIERE"
+};
+
+export function appsFromFlags(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  let seen = false;
+  const on: string[] = [];
+  for (const app of ALL_ADOBE_APPS) {
+    const flag = parseFlag(env[APP_FLAG_ENV[app]]);
+    if (flag === undefined) continue;
+    seen = true;
+    if (flag) on.push(app);
+  }
+  if (!seen) return undefined;
+  if (on.length === 0) {
+    process.stderr.write("[jr-mcp] No app is ticked in the extension settings; loading all of them.\n");
+    return "all";
+  }
+  return on.join(",");
+}
+
 function parseCliArgs(argv: string[]) {
-  let appsRaw = process.env.JRADB_MCP_APPS || "all";
+  const appsEnv = process.env.JRADB_MCP_APPS;
+  let appsRaw = appsEnv && !appsEnv.includes("${") ? appsEnv : appsFromFlags() || "all";
   let port = Number(process.env.JRADB_MCP_PORT || 31001);
   let logLevel = (process.env.JRADB_MCP_LOG_LEVEL || "info") as LogLevel;
 

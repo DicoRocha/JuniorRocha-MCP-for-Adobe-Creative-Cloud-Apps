@@ -207,9 +207,9 @@ describe("Photoshop UXP bridge", () => {
     const main = read("bridges/uxp-photoshop/main.js").replace(/const DOC_FREE_ACTIONS = new Set\(\[[\s\S]*?\]\);/, "");
     const missing = [...new Set(actions)].filter((a) => !main.includes(`"${a}"`));
     // These run in the ExtendScript handlers; the UXP panel answers ACTION_NOT_SUPPORTED and its hybrid mode runs them.
-    expect(missing.sort()).toEqual(["ps.cameraRaw", "ps.guides", "ps.layers.groupPlan", "ps.layers.layoutInfo", "ps.luminosityMasks", "ps.raw.executeExtendScript", "ps.recipe.carouselSetup", "ps.recipe.carouselSplit", "ps.recipe.filmGrain", "ps.recipe.frequencySeparation", "ps.recipe.look", "ps.recipe.zoneDodgeBurn"]);
+    expect(missing.sort()).toEqual(["ps.cameraRaw", "ps.doc.close", "ps.guides", "ps.layer.extra", "ps.layer.lut", "ps.layers.groupPlan", "ps.layers.layoutInfo", "ps.luminosityMasks", "ps.raw.executeExtendScript", "ps.recipe.carouselSetup", "ps.recipe.carouselSplit", "ps.recipe.filmGrain", "ps.recipe.frequencySeparation", "ps.recipe.look", "ps.recipe.zoneDodgeBurn", "ps.selection.bounds", "ps.text.ranges"]);
     const es = read("src/extendscript/ps-handlers.jsx");
-    for (const a of ["ps.cameraRaw", "ps.guides", "ps.layers.groupPlan", "ps.layers.layoutInfo"]) expect(es).toContain(`action === "${a}"`);
+    for (const a of ["ps.cameraRaw", "ps.guides", "ps.layers.groupPlan", "ps.layers.layoutInfo", "ps.layer.extra", "ps.selection.bounds", "ps.doc.close", "ps.layer.lut", "ps.text.ranges"]) expect(es).toContain(`action === "${a}"`);
   });
 });
 
@@ -224,14 +224,20 @@ describe("Universal CEP bridge", () => {
     const elements: Record<string, ReturnType<typeof makeElement>> = {};
     const norm = (p: string) => p.replace(/\\/g, "/");
     const evalCalls: string[] = [];
+    const files: Record<string, string> = {};
     const sandbox: Record<string, unknown> = {
       require: (name: string) =>
         name === "fs"
           ? {
-              existsSync: (p: string) => existing.includes(norm(p)),
-              readFileSync: (p: string) => `/*${norm(p)}*/`
+              existsSync: (p: string) => existing.includes(norm(p)) || norm(p) in files,
+              readFileSync: (p: string) => (norm(p) in files ? files[norm(p)] : `/*${norm(p)}*/`),
+              unlinkSync: (p: string) => {
+                delete files[norm(p)];
+              }
             }
-          : path.posix,
+          : name === "os"
+            ? { tmpdir: () => "/tmp", homedir: () => "/home/u" }
+            : path.posix,
       __dirname: dirnameValue,
       window: {
         __adobe_cep__: {
@@ -255,7 +261,7 @@ describe("Universal CEP bridge", () => {
     };
     vm.createContext(sandbox);
     vm.runInContext(read("bridges/cep-universal-bridge/js/main.js"), sandbox);
-    return { t, elements, evalCalls };
+    return { t, elements, evalCalls, files };
   }
 
   it("does not enter a reconnect loop after a manual Reconnect click", () => {
@@ -266,6 +272,98 @@ describe("Universal CEP bridge", () => {
     for (let i = 0; i < 5; i++) cep.t.runPending();
     expect(liveSockets().length).toBe(1);
     expect(cep.t.timers.filter((x) => !x.cleared).length).toBe(0);
+  });
+
+  it("stands by for 30 s when the hub says another copy of the panel is connected (no 2.5 s flapping, 16/12/2026)", () => {
+    const cep = loadCep("/ext", ["/ext/jsx/es3-runtime.jsx", "/ext/jsx/ae-handlers.jsx"]);
+    const sock = liveSockets()[0];
+    sock.open();
+    sock.onmessage!({ data: JSON.stringify({ type: "duplicate", retryAfterMs: 30000 }) });
+    (sock.onclose as unknown as (ev: { code: number }) => void)({ code: 4009 });
+    const waiting = cep.t.timers.filter((x) => !x.cleared);
+    expect(waiting.length).toBe(1);
+    expect(waiting[0].ms).toBeGreaterThanOrEqual(29000);
+  });
+
+  it("runs After Effects file operations as a scheduled task and answers when the task's result file appears (17/12/2026)", async () => {
+    let scheduled = "";
+    const cep = loadCep("/ext", ["/ext/jsx/es3-runtime.jsx", "/ext/jsx/ae-handlers.jsx"], (code, cb) => {
+      if (code.indexOf("app.scheduleTask(") === 0) {
+        vm.runInNewContext(code, { app: { scheduleTask: (task: string) => (scheduled = task) } });
+        cb("scheduled");
+        return;
+      }
+      cb(JSON.stringify({ ok: true, data: { direct: true } }));
+    });
+    const sock = liveSockets()[0];
+    sock.open();
+    sock.onmessage!({
+      data: JSON.stringify({ type: "command", id: "s1", action: "ae.project.manage", params: { operation: "save" }, options: { scheduled: true, timeoutMs: 60000 } })
+    });
+    await new Promise((r) => setImmediate(r));
+    // The task itself is valid script that loads both handler files and writes its result next to a .part file.
+    expect(() => new Function(scheduled)).not.toThrow();
+    expect(scheduled).toContain('$.evalFile(new File("/ext/jsx/es3-runtime.jsx"))');
+    expect(scheduled).toContain('__mcpDispatch("ae.project.manage"');
+    const part = /new File\("([^"]+\.part)"\)/.exec(scheduled)![1];
+    expect(cep.evalCalls.some((c) => c.indexOf("__mcpDispatch") >= 0 && c.indexOf("app.scheduleTask") < 0)).toBe(false);
+    // The scheduled task finishes: the page picks up the file on its next poll.
+    cep.files[part.replace(/\.part$/, "")] = JSON.stringify({ ok: true, data: { operation: "save", filePath: "C:/x.aep" } });
+    cep.t.runPending();
+    await new Promise((r) => setImmediate(r));
+    const reply = JSON.parse(sock.sent[sock.sent.length - 1]);
+    expect(reply).toMatchObject({ type: "response", id: "s1", ok: true, data: { operation: "save" } });
+  });
+
+  it("the scheduled task script reports its own errors as JSON instead of an alert", () => {
+    let scheduled = "";
+    loadCep("/ext", ["/ext/jsx/es3-runtime.jsx", "/ext/jsx/ae-handlers.jsx"], (code, cb) => {
+      if (code.indexOf("app.scheduleTask(") === 0) {
+        vm.runInNewContext(code, { app: { scheduleTask: (task: string) => (scheduled = task) } });
+        cb("scheduled");
+      } else cb("{}");
+    });
+    const sock = liveSockets()[0];
+    sock.open();
+    sock.onmessage!({ data: JSON.stringify({ type: "command", id: "s2", action: "ae.project.manage", params: { operation: "open" }, options: { scheduled: true } }) });
+    let written = "";
+    const ctx = {
+      $: { evalFile: () => { throw new Error("boom"); } },
+      File: function (this: Record<string, unknown>) {
+        this.open = () => true;
+        this.write = (t: string) => (written = t);
+        this.close = () => true;
+        this.rename = () => true;
+      },
+      JSON
+    };
+    return new Promise<void>((resolve) => setImmediate(() => {
+      vm.runInNewContext(scheduled, ctx);
+      expect(JSON.parse(written)).toMatchObject({ ok: false, error: { code: "SCHEDULED_TASK_FAILED" } });
+      expect(JSON.parse(written).error.message).toContain("boom");
+      resolve();
+    }));
+  });
+
+  it("sends a late answer on the new connection when the first one dropped during the command", async () => {
+    let finish: (r: string) => void = () => undefined;
+    const cep = loadCep("/ext", ["/ext/jsx/es3-runtime.jsx", "/ext/jsx/ae-handlers.jsx"], (_code, cb) => {
+      finish = cb;
+    });
+    const first = liveSockets()[0];
+    first.open();
+    first.onmessage!({ data: JSON.stringify({ type: "command", id: "save1", action: "ae.project.manage", params: {} }) });
+    await new Promise((r) => setImmediate(r));
+    (first as unknown as { readyState: number }).readyState = 3;
+    first.close();
+    cep.t.runPending();
+    const second = liveSockets().filter((x) => x !== first)[0];
+    (second as unknown as { readyState: number }).readyState = 1;
+    second.open();
+    finish(JSON.stringify({ ok: true, data: { saved: true } }));
+    await new Promise((r) => setImmediate(r));
+    const reply = JSON.parse(second.sent[second.sent.length - 1]);
+    expect(reply).toMatchObject({ type: "response", id: "save1", ok: true });
   });
 
   it.each([

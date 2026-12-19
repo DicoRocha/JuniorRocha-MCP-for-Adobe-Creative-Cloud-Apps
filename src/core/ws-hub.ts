@@ -21,10 +21,29 @@ import * as path from "node:path";
 import { usageDir } from "./usage-log.js";
 
 /** One line per panel connection attempt (accepted or refused), readable without the Claude Desktop logs. */
+/** hub-conexoes.log is rotated to hub-conexoes.log.old past this size. */
+export const HUB_LOG_MAX_BYTES = 1024 * 1024;
+/**
+ * A second copy of a panel for an app that already has a live connection of the same kind (After Effects: the
+ * visible Junior Rocha MCP panel and its invisible background copy) used to replace the first one, which then
+ * reconnected 2.5 s later and replaced the second: the link flapped every 2.5 s and long commands (open, save,
+ * import) lost their answer (16/12/2026). Now the live connection stays and the newcomer is told to wait.
+ */
+export const DUPLICATE_PROBE_MS = 1500;
+export const DUPLICATE_RETRY_MS = 30000;
+/** After a bridge drops mid-command, how long the hub waits for the answer to arrive on its new connection. */
+export const DISCONNECT_GRACE_MS = 15000;
+
 function logHubConnection(accepted: boolean, origin: unknown, userAgent: unknown, url: unknown): void {
   try {
     const file = path.join(path.dirname(usageDir()), "hub-conexoes.log");
     fs.mkdirSync(path.dirname(file), { recursive: true });
+    // Keep the log small: a panel stuck reconnecting writes ~35 000 lines a day (16/12/2026: 3.3 MB).
+    try {
+      if (fs.statSync(file).size > HUB_LOG_MAX_BYTES) fs.renameSync(file, file + ".old");
+    } catch (_eSz) {
+      /* no file yet */
+    }
     fs.appendFileSync(
       file,
       `${new Date().toISOString()} ${accepted ? "ACEITA" : "RECUSADA"} origin=${JSON.stringify(origin ?? null)} ua=${JSON.stringify(userAgent ?? null)} url=${JSON.stringify(url ?? null)}\n`
@@ -46,6 +65,10 @@ interface PendingRequest {
   reject: (err: Error) => void;
   timer: NodeJS.Timeout;
   peerOriginWs?: WebSocket;
+  /** Leader side: the bridge connection the command was sent on, its action and when it gives up. */
+  bridgeKey?: string;
+  action?: string;
+  deadline?: number;
 }
 
 export interface WsHubOptions {
@@ -496,7 +519,9 @@ export class WsHub {
           }
 
           if (msg.type === "hello") {
-            registeredKey = this.registerPluginSocket(ws, msg);
+            void this.admitPluginSocket(ws, msg).then((key) => {
+              registeredKey = key;
+            });
             return;
           }
 
@@ -536,6 +561,7 @@ export class WsHub {
           if (removed) {
             logger.info(`Bridge disconnected: ${removed.info.app} (${removed.info.bridgeType})`);
           }
+          this.onBridgeConnectionLost(registeredKey);
         }
       });
 
@@ -695,6 +721,112 @@ export class WsHub {
     }
   }
 
+  /** Per app: how many times a second copy of a panel was turned away, and when last (shown by jradb_get_status). */
+  private readonly duplicateRejections = new Map<string, { count: number; lastAt: string; bridgeType: BridgeType }>();
+
+  public getDuplicateRejections(): Array<{ app: string; bridgeType: BridgeType; count: number; lastAt: string }> {
+    return Array.from(this.duplicateRejections.entries()).map(([app, v]) => ({ app, ...v }));
+  }
+
+  private keyOf(target: RegisteredSocket): string | undefined {
+    for (const [k, v] of this.bridges.entries()) if (v === target) return k;
+    return undefined;
+  }
+
+  /** True when the socket answers a WebSocket ping within `ms` (the browser engine answers even while the app's script runs). */
+  private isSocketAlive(ws: WebSocket, ms: number): Promise<boolean> {
+    if (!(ws instanceof WebSocket) || ws.readyState !== WebSocket.OPEN) return Promise.resolve(false);
+    return new Promise<boolean>((resolve) => {
+      let done = false;
+      const finish = (v: boolean) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        ws.removeListener("pong", onPong);
+        resolve(v);
+      };
+      const onPong = () => finish(true);
+      const timer = setTimeout(() => finish(false), ms);
+      ws.on("pong", onPong);
+      try {
+        ws.ping();
+      } catch {
+        finish(false);
+      }
+    });
+  }
+
+  /**
+   * Registers a panel's hello, unless the app already has a working connection of the same bridge type: then the
+   * newcomer gets {type:"duplicate"} and close code 4009, and the working one keeps its commands.
+   */
+  private async admitPluginSocket(ws: WebSocket, hello: PluginHelloMessage): Promise<string | null> {
+    let incumbent: RegisteredSocket | null = null;
+    let incumbentKey: string | null = null;
+    for (const [k, b] of this.bridges.entries()) {
+      if (b.ws !== ws && b.info.app === hello.app && b.info.bridgeType === hello.bridgeType && b.ws instanceof WebSocket) {
+        incumbent = b;
+        incumbentKey = k;
+      }
+    }
+    if (incumbent && incumbentKey) {
+      const busy = Array.from(this.pending.values()).some((p) => p.bridgeKey === incumbentKey);
+      const alive = busy || (await this.isSocketAlive(incumbent.ws, DUPLICATE_PROBE_MS));
+      if (alive && this.bridges.has(incumbentKey) && ws.readyState === WebSocket.OPEN) {
+        const prev = this.duplicateRejections.get(hello.app);
+        this.duplicateRejections.set(hello.app, {
+          count: (prev?.count || 0) + 1,
+          lastAt: new Date().toISOString(),
+          bridgeType: hello.bridgeType
+        });
+        logger.info(`Kept the working ${hello.app} (${hello.bridgeType}) connection; a second copy of the panel was asked to wait`);
+        try {
+          ws.send(
+            JSON.stringify({
+              type: "duplicate",
+              app: hello.app,
+              bridgeType: hello.bridgeType,
+              retryAfterMs: DUPLICATE_RETRY_MS,
+              message: "Another copy of this panel is already connected for this app; this one stands by."
+            })
+          );
+          ws.close(4009, "duplicate bridge");
+        } catch {
+          // ignore
+        }
+        return null;
+      }
+    }
+    if (ws.readyState !== WebSocket.OPEN) return null;
+    return this.registerPluginSocket(ws, hello);
+  }
+
+  /**
+   * A bridge connection closed: commands sent on it get DISCONNECT_GRACE_MS for their answer to arrive on the
+   * panel's new connection, then fail with BRIDGE_DISCONNECTED instead of waiting out their whole timeout.
+   */
+  private onBridgeConnectionLost(key: string): void {
+    for (const req of this.pending.values()) {
+      if (req.bridgeKey !== key) continue;
+      const left = (req.deadline ?? Date.now()) - Date.now();
+      if (left <= DISCONNECT_GRACE_MS) continue;
+      clearTimeout(req.timer);
+      req.timer = setTimeout(() => {
+        if (this.pending.get(req.id) !== req) return;
+        this.pending.delete(req.id);
+        this.releaseApp(req.app, req.id);
+        req.reject(
+          new AdobeBridgeError(
+            req.app,
+            "BRIDGE_DISCONNECTED",
+            `The ${req.app} panel lost its connection while running '${req.action}' and no answer arrived. ` +
+              "The app may have finished the operation anyway: check its state before repeating it."
+          )
+        );
+      }, DISCONNECT_GRACE_MS);
+    }
+  }
+
   private selectBridgeSocket(
     app: AdobeAppId,
     preferBridge?: BridgeType,
@@ -810,7 +942,10 @@ export class WsHub {
         resolve,
         reject,
         timer,
-        peerOriginWs
+        peerOriginWs,
+        bridgeKey: this.keyOf(target),
+        action: packet.action,
+        deadline: Date.now() + timeoutMs
       });
 
       try {

@@ -1,6 +1,12 @@
 ---
 name: foto-zonas
 description: Sistema de Zonas (Ansel Adams) medido em L* para decidir tom e contraste com números — onde cada parte da foto deve cair (pele, sombra com detalhe, branco com textura), relatório media_zone_report antes e depois, diagnóstico (chapada, sem preto, sem branco, estourada, dominante nos médios) e qual controle do Lightroom ou do Photoshop mexe em cada zona. Use em revelação, retrato, produto, P&B e para igualar uma série.
+entrega: "Diagnóstico de tom e contraste em números (Sistema de Zonas em L*)"
+pecas: "medição, diagnóstico"
+fornecer: "obrigatório: a foto ou quadro de vídeo"
+exemplos: "Essa foto está chapada? | Mede onde a pele está caindo"
+vizinhas: "foto-revelacao (corrigir depois de medir)"
+depois: "foto-revelacao"
 ---
 
 # foto-zonas — tom medido, não chutado

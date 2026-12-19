@@ -441,6 +441,33 @@ function __aeDescribeMarkers(prop) {
 
 /* ---------- recipes (phase 3) ---------- */
 
+/** Number for a label: up to one decimal, comma as decimal separator. */
+function __aeFmtNum(v) {
+  var r = Math.round(v * 10) / 10;
+  return String(r).replace(".", ",");
+}
+
+/** Round dot shape layer (fill + outline), anchored at its centre. */
+function __aeDotLayer(comp, name, size, fill, stroke, strokeW) {
+  var L = comp.layers.addShape();
+  L.name = name;
+  var g = L.property("ADBE Root Vectors Group").addProperty("ADBE Vector Group").property("ADBE Vectors Group");
+  g.addProperty("ADBE Vector Shape - Ellipse").property("ADBE Vector Ellipse Size").setValue([size, size]);
+  if (stroke && strokeW) {
+    var st = g.addProperty("ADBE Vector Graphic - Stroke");
+    st.property("ADBE Vector Stroke Color").setValue(stroke);
+    st.property("ADBE Vector Stroke Width").setValue(strokeW);
+  }
+  g.addProperty("ADBE Vector Graphic - Fill").property("ADBE Vector Fill Color").setValue(fill);
+  return L;
+}
+
+/** "#RRGGBB" -> [r, g, b] in 0-1 (After Effects colours). */
+function __aeHexToRgb01(hex) {
+  var h = String(hex || "#FFFFFF").replace("#", "");
+  return [parseInt(h.substr(0, 2), 16) / 255, parseInt(h.substr(2, 2), 16) / 255, parseInt(h.substr(4, 2), 16) / 255];
+}
+
 function __aeRecipeText(comp, name, text, font, size, color, justify, tracking) {
   var L = comp.layers.addText(String(text));
   L.name = name;
@@ -573,6 +600,18 @@ function __mcpDispatch(action, params, _options) {
   if (action === "adobe.ping") {
     return { pong: true, app: "after-effects", version: String(app.version), projectFile: app.project.file ? app.project.file.fsName : null };
   }
+  if (action === "adobe.history") {
+    // jradb_history: list / undo / redo / revertTo on the app's own history (sent without an undo wrapper).
+    var hOp = params.operation || "list";
+    var hSteps = Math.max(1, Math.min(50, Number(params.steps) || 1));
+    if (hOp === "list" || hOp === "revertTo") {
+      __mcpFail("UNSUPPORTED", "After Effects' scripting has no history list. Use operation 'undo' or 'redo' with steps.");
+    }
+    // Edit > Undo is command 16 (measured live on After Effects 27, see the rollback in es3-runtime); Edit > Redo is 2035.
+    var hCmd = hOp === "undo" ? 16 : 2035;
+    for (var hi = 0; hi < hSteps; hi++) app.executeCommand(hCmd);
+    return { app: "after-effects", operation: hOp, steps: hSteps, note: "After Effects does not report how many steps it really had; check with ae_get_layers or a frame preview." };
+  }
   if (action === "adobe.checkpoint") {
     var cpP = app.project;
     var cpPOrig = cpP.file;
@@ -650,6 +689,9 @@ function __mcpDispatch(action, params, _options) {
       // With unsaved changes After Effects asks "save changes?" in a modal dialog that blocks the app.
       if (app.project && app.project.dirty) {
         if (params.discardChanges === true) {
+          // Close the command's undo group first: closing the project inside it raises a modal
+          // "Undo group mismatch" alert that blocks After Effects (live 18/12/2026).
+          if (typeof __mcpCloseUndoGroup === "function") __mcpCloseUndoGroup();
           app.project.close(CloseOptions.DO_NOT_SAVE_CHANGES);
         } else {
           __mcpFail(
@@ -677,7 +719,12 @@ function __mcpDispatch(action, params, _options) {
       var openF = new File(params.filePath);
       if (!openF.exists) throw new Error("Project file does not exist: " + params.filePath);
       app.open(openF);
-      return { operation: "open", filePath: openF.fsName };
+      // Confirm what is open now: a silent failure used to leave the person's empty "Untitled" project active.
+      var nowOpen = app.project && app.project.file ? app.project.file.fsName : null;
+      if (!nowOpen || nowOpen.toLowerCase() !== openF.fsName.toLowerCase()) {
+        __mcpFail("OPEN_FAILED", "After Effects did not open " + openF.fsName + " (active project: " + (nowOpen || "Untitled, never saved") + ").");
+      }
+      return { operation: "open", filePath: openF.fsName, numItems: app.project.numItems };
     }
     if (op === "save") {
       // A save into a missing folder raises a modal warning that blocks After Effects.
@@ -727,6 +774,27 @@ function __mcpDispatch(action, params, _options) {
       return { operation: "purge", purged: true };
     }
     throw new Error("Unsupported ae.project.manage operation: " + op);
+  }
+
+  if (action === "ae.script.runFile") {
+    // Long build scripts (17/12/2026): run with options.scheduled, so they execute as a scheduled task and the
+    // panel waits for the result instead of losing it. The script's last expression is returned as text.
+    var scriptF = new File(params.filePath);
+    if (!scriptF.exists) __mcpFail("INVALID_PARAMS", "Script file does not exist: " + params.filePath);
+    if (params.requireProject !== false && (!app.project || !app.project.file)) {
+      __mcpFail(
+        "NO_PROJECT",
+        "No saved project is open in After Effects (the active project is Untitled, " + (app.project ? app.project.numItems : 0) +
+          " items). Open the project with ae_manage_project (operation 'open') first, or pass requireProject: false to build in a new project."
+      );
+    }
+    var scriptValue = $.evalFile(scriptF);
+    return {
+      filePath: scriptF.fsName,
+      result: scriptValue === undefined || scriptValue === null ? null : String(scriptValue).slice(0, 4000),
+      project: app.project && app.project.file ? app.project.file.fsName : null,
+      dirty: app.project ? app.project.dirty : false
+    };
   }
 
   if (action === "ae.comp.list") {
@@ -1629,6 +1697,1406 @@ function __mcpDispatch(action, params, _options) {
     return { compName: compAu.name, width: compAu.width, height: compAu.height, duration: compAu.duration, frameRate: compAu.frameRate, bitsPerChannel: app.project.bitsPerChannel, layers: layersAu };
   }
 
+
+  if (action === "ae.scene3d") {
+    // Advanced 3D scene work (After Effects 24+; probed live on 27.0.1, 18/12/2026): renderer, glTF/OBJ model,
+    // environment light from a 360 image, parametric meshes and their PBR material, light presets and camera rigs.
+    // In Advanced 3D the shadow switches that count are in "Compositing Options"; the ones in "Material Options"
+    // are hidden and refuse a value. A model's own (glTF) material values are read-only to scripts.
+    var s3Op = String(params.operation || "setup");
+    var s3Comp;
+    if (s3Op === "setup" && params.newComp) {
+      s3Comp = app.project.items.addComp(String(params.compName || "Cena 3D"), params.width || 1920, params.height || 1080, 1, params.duration || 8, params.frameRate || 30);
+      s3Comp.openInViewer();
+    } else {
+      s3Comp = __aeFindComp(params.compName, params.compIndex);
+      if (params.compName && s3Comp.name !== String(params.compName)) __mcpFail("COMP_NOT_FOUND", "No composition called '" + params.compName + "'. Use operation setup with newComp: true to create it.");
+    }
+    var s3Out = { comp: s3Comp.name, operation: s3Op, created: [], warnings: [] };
+    // LIVE FINDING (27.0.1, crash 18/12/2026): the renderer match names are misleading. "ADBE Advanced 3d" is the
+    // CLASSIC 3D renderer (an old name), "ADBE Calder" is Advanced 3D and "ADBE Ernst" is Cinema 4D. Setting
+    // "ADBE Advanced 3d" on a comp that already holds parametric meshes made After Effects crash
+    // ("Set Artisan Task: 3D classico"). Only ever switch to Advanced 3D, and only when the comp is not on it yet.
+    var S3_ADV = "ADBE Calder";
+    var s3EnsureAdvanced = function () {
+      if (s3Comp.renderer === S3_ADV) return true;
+      var avail = s3Comp.renderers || [];
+      var has = false;
+      for (var ri = 0; ri < avail.length; ri++) if (avail[ri] === S3_ADV) has = true;
+      if (!has) {
+        s3Out.warnings.push("Advanced 3D (ADBE Calder) is not offered by this After Effects (renderers: " + avail.join(", ") + "); meshes and models need After Effects 24 or later.");
+        return false;
+      }
+      s3Comp.renderer = S3_ADV;
+      return s3Comp.renderer === S3_ADV;
+    };
+    var s3Tf = function (L, mn) { return L.property("ADBE Transform Group").property(mn); };
+    var s3Hex = function (h, dflt) { return __aeHexToRgb01(h || dflt).concat([1]); };
+    var s3Mat = function (L, m) {
+      var parade = L.property("ADBE3D Para Mat Parade");
+      if (!parade) {
+        s3Out.warnings.push("'" + L.name + "' is a model: its own materials are read-only to scripts; change them in After Effects or in the model file.");
+        return false;
+      }
+      var atom = parade.property(1);
+      var preset = { metal: [15, 100, 100], plastico: [40, 0, 100], "vidro-fosco": [60, 0, 55], ceramica: [22, 0, 100], borracha: [85, 0, 100], fosco: [75, 0, 100] };
+      var p = preset[String(m.preset || "")];
+      if (m.preset && !p) __mcpFail("INVALID_PARAMS", "Unknown material preset '" + m.preset + "'. Use metal, plastico, vidro-fosco, ceramica, borracha or fosco.");
+      if (m.color) atom.property("ADBE3D Base Color").setValue(s3Hex(m.color, "#CCCCCC"));
+      var rough = typeof m.roughness === "number" ? m.roughness : (p ? p[0] : null);
+      var metal = typeof m.metallic === "number" ? m.metallic : (p ? p[1] : null);
+      var opac = typeof m.opacity === "number" ? m.opacity : (p ? p[2] : null);
+      if (rough !== null) atom.property("ADBE3D Roughness").setValue(rough);
+      if (metal !== null) atom.property("ADBE3D Metallic").setValue(metal);
+      if (opac !== null && opac < 100) {
+        // LIVE FINDING (27.0.1): the material's own Opacity is hidden to scripts on parametric meshes; the layer
+        // Opacity gives the same see-through look in Advanced 3D.
+        try {
+          atom.property("ADBE3D Opacity").setValue(opac);
+        } catch (_eOp) {
+          s3Tf(L, "ADBE Opacity").setValue(opac);
+          s3Out.warnings.push("Material opacity is not scriptable here; the layer Opacity was set to " + opac + " instead.");
+        }
+      }
+      if (m.emission) atom.property("ADBE3D Emission").setValue(s3Hex(m.emission, "#FFFFFF"));
+      if (typeof m.emissionIntensity === "number") atom.property("ADBE3D Emission Intensity").setValue(m.emissionIntensity);
+      return true;
+    };
+    var s3Shadows = function (L, casts, accepts) {
+      var g = L.property("ADBE Compositing Options Group");
+      if (!g) return;
+      if (typeof casts === "number") g.property("ADBE Casts Shadows").setValue(casts);
+      if (typeof accepts === "number") g.property("ADBE Accepts Shadows").setValue(accepts);
+    };
+    var s3Light = function (name, type, pos, poi, intensity, color, shadows, diffusion) {
+      var L = s3Comp.layers.addLight(name, [s3Comp.width / 2, s3Comp.height / 2]);
+      L.lightType = type;
+      // An environment light has no position (the property is hidden and refuses a value).
+      if (type !== LightType.ENVIRONMENT) s3Tf(L, "ADBE Position").setValue(pos);
+      if (poi && type !== LightType.POINT && type !== LightType.ENVIRONMENT) s3Tf(L, "ADBE Anchor Point").setValue(poi);
+      var o = L.property("ADBE Light Options Group");
+      o.property("ADBE Light Intensity").setValue(intensity);
+      if (color) o.property("ADBE Light Color").setValue(s3Hex(color, "#FFFFFF"));
+      if (type !== LightType.AMBIENT) {
+        // A new environment light hides its shadow switch until it has a source: leave it alone then.
+        try {
+          o.property("ADBE Casts Shadows").setValue(shadows ? 1 : 0);
+          if (shadows && typeof diffusion === "number") o.property("ADBE Light Shadow Diffusion").setValue(diffusion);
+        } catch (_eSh) {
+          if (shadows) s3Out.warnings.push("'" + name + "': shadows could not be switched on by script; turn on Casts Shadows in After Effects.");
+        }
+      }
+      s3Out.created.push(name);
+      return L;
+    };
+    var s3Target = function () {
+      if (params.targetLayer) {
+        var t = __aeFindLayer(s3Comp, null, params.targetLayer);
+        var cm = String(t.comment || "");
+        if (cm.indexOf("mcp3d:") === 0) {
+          var cv = cm.substring(6).split(",");
+          if (cv.length >= 3) return [Number(cv[0]), Number(cv[1]), Number(cv[2])];
+        }
+        var v = s3Tf(t, "ADBE Position").value;
+        return [v[0], v[1], v.length > 2 ? v[2] : 0];
+      }
+      return [s3Comp.width / 2, s3Comp.height / 2, 0];
+    };
+
+    if (s3Op === "setup") {
+      s3EnsureAdvanced();
+      var cx = s3Comp.width / 2, cy = s3Comp.height / 2;
+      var floorY = typeof params.floorY === "number" ? params.floorY : cy + s3Comp.height * 0.15;
+      // Behind a product the empty sky of a 3D comp renders white: give the comp a background colour (the floor's by
+      // default) so the floor's far edge melts into it.
+      var bgHex = params.background || (params.floor !== false ? (params.floorColor || "#D9D6D0") : null);
+      if (bgHex) {
+        s3Comp.bgColor = __aeHexToRgb01(bgHex);
+        // A frame saved to PNG keeps the empty sky transparent (it shows white): a 2D solid at the bottom of the
+        // stack draws behind every 3D layer, with a vertical ramp, darker at the top where the unlit far floor ends, so the horizon melts away.
+        var bgRgb = __aeHexToRgb01(bgHex);
+        var bgL = s3Comp.layers.addSolid(bgRgb, "Fundo do estudio", s3Comp.width, s3Comp.height, 1);
+        bgL.moveToEnd();
+        var ramp = bgL.property("ADBE Effect Parade").addProperty("ADBE Ramp");
+        if (ramp) {
+          ramp.property("ADBE Ramp-0001").setValue([s3Comp.width / 2, 0]);
+          ramp.property("ADBE Ramp-0002").setValue([bgRgb[0] * 0.6, bgRgb[1] * 0.6, bgRgb[2] * 0.6, 1]);
+          ramp.property("ADBE Ramp-0003").setValue([s3Comp.width / 2, s3Comp.height]);
+          ramp.property("ADBE Ramp-0004").setValue([bgRgb[0], bgRgb[1], bgRgb[2], 1]);
+        }
+        bgL.locked = true;
+        s3Out.created.push(bgL.name);
+      }
+      if (params.modelPath) {
+        var mf = new File(String(params.modelPath));
+        if (!mf.exists) __mcpFail("FILE_NOT_FOUND", "Model not found: " + params.modelPath);
+        var mItem = app.project.importFile(new ImportOptions(mf));
+        var mL = s3Comp.layers.add(mItem);
+        // LIVE FINDING (27.0.1, 19/12/2026, real FBX and glTF): sourceRectAtTime on a 3D model layer gives the model's
+        // box in its own units times a fixed factor, before the unit conversion the renderer applies (an FBX in
+        // centimetres draws 100x smaller than its box says). On screen, at z = 0 and 100%, one box unit is about
+        // modelUnit px, modelUnit = metres per model unit (glTF 1, FBX UnitScaleFactor / 100), within about 10%.
+        var mRect = null;
+        try { mRect = mL.sourceRectAtTime(0, false); } catch (_eR) { mRect = null; }
+        var mUnit = typeof params.modelUnit === "number" && params.modelUnit > 0 ? params.modelUnit : 1;
+        var mScale = typeof params.modelScale === "number" ? params.modelScale : 100;
+        if (typeof params.modelHeight === "number" && mRect && mRect.height > 0) {
+          var wantPx = params.modelHeight <= 1 ? params.modelHeight * s3Comp.height : params.modelHeight;
+          mScale = (wantPx * 100) / (mRect.height * mUnit);
+        }
+        s3Tf(mL, "ADBE Scale").setValue([mScale, mScale, mScale]);
+        var mPos = [cx, cy, 0];
+        if (mRect && params.onFloor !== false && params.floor !== false) {
+          // Rest the bottom of the box on the floor and centre the box on the comp (the pivot may be anywhere).
+          var k = (mScale / 100) * mUnit;
+          mPos = [cx - (mRect.left + mRect.width / 2) * k, floorY - (mRect.top + mRect.height) * k, 0];
+        }
+        s3Tf(mL, "ADBE Position").setValue(mPos);
+        if (mRect) {
+          // The pivot of a model is often its base: keep the visual centre on the layer so cameras and lights aim at it.
+          var kc = (mScale / 100) * mUnit;
+          mL.comment = "mcp3d:" + (mPos[0] + (mRect.left + mRect.width / 2) * kc) + "," + (mPos[1] + (mRect.top + mRect.height / 2) * kc) + ",0," + (mRect.height * kc);
+        }
+        s3Out.modelScale = Math.round(mScale * 100) / 100;
+        if (mRect) s3Out.modelBox = { width: mRect.width, height: mRect.height, top: mRect.top, left: mRect.left, unit: mUnit };
+        if (mRect && !(typeof params.modelHeight === "number") && !(typeof params.modelScale === "number")) {
+          var shownPx = mRect.height * mUnit;
+          if (shownPx < s3Comp.height * 0.15 || shownPx > s3Comp.height * 1.2) s3Out.warnings.push("The model shows about " + Math.round(shownPx) + " px tall at 100%; pass modelHeight (e.g. 0.4 = 40% of the frame) to size it.");
+        }
+        s3Shadows(mL, 1, 1);
+        s3Out.model = mL.name;
+        s3Out.created.push(mL.name);
+      }
+      if (params.envImagePath) {
+        var ef = new File(String(params.envImagePath));
+        if (!ef.exists) __mcpFail("FILE_NOT_FOUND", "Environment image not found: " + params.envImagePath);
+        var eItem = app.project.importFile(new ImportOptions(ef));
+        var eSrc = s3Comp.layers.add(eItem);
+        eSrc.name = "Ambiente 360 (origem)";
+        eSrc.enabled = false;
+        var env = s3Light("Luz de ambiente", LightType.ENVIRONMENT, [cx, cy, 0], null, typeof params.envIntensity === "number" ? params.envIntensity : 80, null, false);
+        env.lightSource = eSrc;
+        s3Out.environment = eSrc.name;
+      } else if (params.environment !== false) {
+        s3Light("Luz de ambiente", LightType.ENVIRONMENT, [cx, cy, 0], null, typeof params.envIntensity === "number" ? params.envIntensity : 60, null, false);
+        s3Out.warnings.push("No 360 image given: the environment light is plain; reflections look flat. Pass envImagePath (an equirectangular photo or HDRI).");
+      }
+      if (params.floor !== false) {
+        var fl = s3Comp.layers.addParametricMesh("Piso", ParametricMeshType.PLANE);
+        var fo = fl.property("ADBE PlaneMeshOptionsSGrp");
+        fo.property("ADBE PlaneWidthStrm").setValue(params.floorSize || 20000);
+        fo.property("ADBE PlaneLengthStrm").setValue(params.floorSize || 20000);
+        s3Tf(fl, "ADBE Orientation").setValue([90, 0, 0]);
+        s3Tf(fl, "ADBE Position").setValue([cx, floorY, 0]);
+        s3Mat(fl, { color: params.floorColor || "#D9D6D0", roughness: 80, metallic: 0 });
+        s3Shadows(fl, 0, 1);
+        s3Out.created.push("Piso");
+      }
+      if (params.keyLight !== false) {
+        s3Light("Luz chave", LightType.SPOT, [cx - s3Comp.width * 0.3, floorY - s3Comp.height * 0.8, -s3Comp.width * 0.35], [cx, floorY, 0], 90, null, true, 30);
+      }
+      if (params.camera !== false) {
+        var cam = s3Comp.layers.addCamera("Camera MCP", [cx, cy]);
+        s3Out.created.push(cam.name);
+      }
+      s3EnsureAdvanced();
+      s3Out.renderer = s3Comp.renderer;
+      if (s3Out.renderer !== S3_ADV) s3Out.warnings.push("The comp renderer is " + s3Out.renderer + ": switch it to Advanced 3D in Composition Settings > 3D Renderer.");
+      return s3Out;
+    }
+
+    if (s3Op === "mesh") {
+      var types = { cubo: ParametricMeshType.CUBE, esfera: ParametricMeshType.SPHERE, plano: ParametricMeshType.PLANE, toro: ParametricMeshType.TORUS, cone: ParametricMeshType.CONE, cilindro: ParametricMeshType.CYLINDER };
+      var mt = types[String(params.meshType || "cubo")];
+      if (mt === undefined) __mcpFail("INVALID_PARAMS", "meshType must be cubo, esfera, plano, toro, cone or cilindro.");
+      s3EnsureAdvanced();
+      var ms = s3Comp.layers.addParametricMesh(String(params.name || params.meshType), mt);
+      var groups = { cubo: "ADBE CubeMeshOptionsSGrp", esfera: "ADBE SphereMeshOptionsSGrp", plano: "ADBE PlaneMeshOptionsSGrp", toro: "ADBE TorusMeshOptionsSGrp", cone: "ADBE ConeMeshOptionsSGrp", cilindro: "ADBE CylinderMeshOptionsSGrp" };
+      var opts = ms.property(groups[String(params.meshType || "cubo")]);
+      var dims = params.dimensions || {};
+      var unknown = [];
+      for (var dk in dims) {
+        if (!dims.hasOwnProperty(dk)) continue;
+        var hit = null;
+        for (var oi = 1; oi <= opts.numProperties; oi++) {
+          var op = opts.property(oi);
+          if (String(op.matchName).toLowerCase().indexOf(String(dk).toLowerCase()) >= 0) hit = op;
+        }
+        if (hit) hit.setValue(dims[dk]);
+        else unknown.push(dk);
+      }
+      if (unknown.length) s3Out.warnings.push("Unknown dimension(s): " + unknown.join(", ") + ". Use e.g. width, height, depth, radius, sides, ringRadius, pipeRadius, topRadius, bottomRadius, length, cornerRadius.");
+      if (params.bevel && params.bevel > 0) {
+        var bevelGroups = { cubo: ["ADBE CubeBevelOptionsSGrp", "ADBE CubeBevelRadiusStrm"], cilindro: ["ADBE CylinderBevelOptionsSGrp", "ADBE CylinderBevelRadiusStrm"] };
+        var bg = bevelGroups[String(params.meshType)];
+        if (bg) ms.property(bg[0]).property(bg[1]).setValue(params.bevel);
+        else s3Out.warnings.push("Bevel only on cubo and cilindro here.");
+      }
+      if (params.position) s3Tf(ms, "ADBE Position").setValue(params.position);
+      if (params.orientation) s3Tf(ms, "ADBE Orientation").setValue(params.orientation);
+      s3Mat(ms, params.material || {});
+      s3Shadows(ms, 1, 1);
+      s3Out.created.push(ms.name);
+      return s3Out;
+    }
+
+    if (s3Op === "animate") {
+      // Product motion on a model or mesh: turns, an entrance, a float. Several motions combine.
+      var AL = __aeFindLayer(s3Comp, params.layerIndex, params.layerName);
+      var adur = typeof params.seconds === "number" ? params.seconds : s3Comp.duration;
+      var acm = String(AL.comment || "");
+      var ah = s3Comp.height * 0.4;
+      if (acm.indexOf("mcp3d:") === 0) {
+        var acv = acm.substring(6).split(",");
+        if (acv.length >= 4 && Number(acv[3]) > 0) ah = Number(acv[3]);
+      }
+      var motions = params.motions || ["mostrar-rotulo"];
+      var aRy = s3Tf(AL, "ADBE Rotate Y"), aPos = s3Tf(AL, "ADBE Position"), aRz = s3Tf(AL, "ADBE Rotate Z");
+      var base = aPos.value;
+      var easeAll = function (prop, infl) {
+        var e = new KeyframeEase(0, infl);
+        for (var ek = 1; ek <= prop.numKeys; ek++) prop.setTemporalEaseAtKey(ek, [e], [e]);
+      };
+      var done = [];
+      for (var mi = 0; mi < motions.length; mi++) {
+        var mo = String(motions[mi]);
+        if (mo === "girar") {
+          var turns = typeof params.turns === "number" ? params.turns : 1;
+          aRy.setValueAtTime(0, 0);
+          aRy.setValueAtTime(adur, 360 * turns);
+        } else if (mo === "mostrar-rotulo") {
+          // Starts turned away, swings the front of the label to the camera, then keeps turning slowly.
+          aRy.setValueAtTime(0, -150);
+          aRy.setValueAtTime(adur * 0.5, 0);
+          aRy.setValueAtTime(adur, 30);
+          easeAll(aRy, 55);
+        } else if (mo === "entrada") {
+          // Drops in from above and settles with one small bounce (never below its resting place).
+          aPos.setValueAtTime(0, [base[0], base[1] - ah * 1.2, base[2]]);
+          aPos.setValueAtTime(0.7, base);
+          aPos.setValueAtTime(0.85, [base[0], base[1] - ah * 0.06, base[2]]);
+          aPos.setValueAtTime(1.0, base);
+          var ie = new KeyframeEase(0, 70);
+          aPos.setTemporalEaseAtKey(1, [ie], [ie]);
+          aPos.setTemporalEaseAtKey(4, [ie], [ie]);
+          aRz.setValueAtTime(0, -8);
+          aRz.setValueAtTime(0.9, 0);
+          easeAll(aRz, 60);
+        } else if (mo === "flutuar") {
+          var amp = ah * 0.05;
+          aPos.expression = "value + [0, -" + amp.toFixed(2) + " * (1 + Math.sin(time * 2.1)), 0];";
+          aRz.expression = "value + Math.sin(time * 1.4) * 3;";
+        } else {
+          __mcpFail("INVALID_PARAMS", "motions: girar, mostrar-rotulo, entrada or flutuar.");
+        }
+        done.push(mo);
+      }
+      s3Out.layer = AL.name;
+      s3Out.motions = done;
+      return s3Out;
+    }
+
+    if (s3Op === "c4d") {
+      // A .c4d scene comes in as footage; on a layer it renders through the Cineware effect (a 2D layer: Advanced 3D
+      // lights and shadows do not reach it). Editing it opens Cinema 4D (After Effects 27 links to Cinema 4D 2026).
+      var cf = new File(String(params.c4dPath));
+      if (!cf.exists) __mcpFail("FILE_NOT_FOUND", "Cinema 4D file not found: " + params.c4dPath);
+      var cio = new ImportOptions(cf);
+      if (!cio.canImportAs(ImportAsType.FOOTAGE)) __mcpFail("IMPORT_FAILED", "After Effects cannot import this .c4d (is Cineware installed?).");
+      var citem = app.project.importFile(cio);
+      var cl = s3Comp.layers.add(citem);
+      if (params.name) cl.name = String(params.name);
+      var cfx = [];
+      var cpar = cl.property("ADBE Effect Parade");
+      for (var ci = 1; cpar && ci <= cpar.numProperties; ci++) cfx.push(cpar.property(ci).name + " (" + cpar.property(ci).matchName + ")");
+      s3Out.created.push(cl.name);
+      s3Out.effects = cfx;
+      s3Out.aeVersion = app.version;
+      s3Out.footage = { width: citem.width, height: citem.height, duration: citem.duration };
+      if (!cfx.length) s3Out.warnings.push("No Cineware effect on the layer: the scene may not render. Check that Cineware is installed with After Effects.");
+      return s3Out;
+    }
+
+    if (s3Op === "material") {
+      var ml = __aeFindLayer(s3Comp, params.layerIndex, params.layerName);
+      s3Out.applied = s3Mat(ml, params.material || {});
+      s3Out.layer = ml.name;
+      return s3Out;
+    }
+
+    if (s3Op === "lighting") {
+      var T = s3Target();
+      var R = Math.max(s3Comp.width, s3Comp.height) * 0.55;
+      var pr = String(params.preset || "estudio");
+      if (pr === "estudio") {
+        s3Light("Luz chave", LightType.SPOT, [T[0] - R, T[1] - R * 0.8, T[2] - R], T, 100, "#FFF4E6", true, 25);
+        s3Light("Luz de preenchimento", LightType.SPOT, [T[0] + R, T[1] - R * 0.3, T[2] - R * 0.8], T, 40, "#E6F0FF", false);
+        s3Light("Luz de recorte", LightType.SPOT, [T[0] + R * 0.3, T[1] - R * 0.9, T[2] + R], T, 80, "#FFFFFF", false);
+      } else if (pr === "contraluz") {
+        s3Light("Contraluz", LightType.SPOT, [T[0], T[1] - R * 0.7, T[2] + R * 1.2], T, 130, "#FFFFFF", true, 20);
+        s3Light("Preenchimento baixo", LightType.SPOT, [T[0], T[1] + R * 0.2, T[2] - R * 1.2], T, 25, "#DDE6FF", false);
+      } else if (pr === "janela") {
+        s3Light("Luz de janela", LightType.PARALLEL, [T[0] - R * 1.5, T[1] - R * 0.6, T[2] - R * 0.3], T, 90, "#F3F6FF", true, 45);
+        s3Light("Rebatedor", LightType.SPOT, [T[0] + R, T[1] - R * 0.2, T[2] - R * 0.6], T, 30, "#FFF2E0", false);
+      } else {
+        __mcpFail("INVALID_PARAMS", "preset must be estudio, contraluz or janela.");
+      }
+      s3Out.target = T;
+      return s3Out;
+    }
+
+    if (s3Op === "camera") {
+      var CT = s3Target();
+      var dur = typeof params.seconds === "number" ? params.seconds : s3Comp.duration;
+      var dist = typeof params.distance === "number" ? params.distance : Math.max(s3Comp.width, s3Comp.height) * 1.1;
+      var rig = String(params.rig || "orbita");
+      var camL = s3Comp.layers.addCamera("Camera " + rig, [s3Comp.width / 2, s3Comp.height / 2]);
+      var cp = s3Tf(camL, "ADBE Position"), ca = s3Tf(camL, "ADBE Anchor Point");
+      ca.setValue(CT);
+      if (rig === "orbita") {
+        var piv = s3Comp.layers.addNull(s3Comp.duration);
+        piv.name = "Pivo da orbita";
+        piv.threeDLayer = true;
+        s3Tf(piv, "ADBE Position").setValue(CT);
+        // Parent first, then place in the pivot's space (relative to the target).
+        camL.parent = piv;
+        s3Tf(camL, "ADBE Anchor Point").setValue([0, 0, 0]);
+        s3Tf(camL, "ADBE Position").setValue([0, -dist * 0.25, -dist]);
+        var ry = s3Tf(piv, "ADBE Rotate Y");
+        var deg = typeof params.degrees === "number" ? params.degrees : 360;
+        var startDeg = typeof params.startDegrees === "number" ? params.startDegrees : 0;
+        ry.setValueAtTime(0, startDeg);
+        ry.setValueAtTime(dur, startDeg + deg);
+        if (Math.abs(deg) < 360) {
+          // A partial arc reads as a camera move: ease it. A full turn stays linear so it loops.
+          var oe = new KeyframeEase(0, 45);
+          ry.setTemporalEaseAtKey(1, [oe], [oe]);
+          ry.setTemporalEaseAtKey(2, [oe], [oe]);
+        }
+        if (typeof params.push === "number" && params.push > 0) {
+          // Push in while orbiting: the camera comes closer and a little lower.
+          var cpp = s3Tf(camL, "ADBE Position");
+          cpp.setValueAtTime(0, [0, -dist * 0.25, -dist]);
+          cpp.setValueAtTime(dur, [0, -dist * 0.12, -dist * (1 - Math.min(0.7, params.push))]);
+          var pe2 = new KeyframeEase(0, 45);
+          cpp.setTemporalEaseAtKey(1, [pe2], [pe2]);
+          cpp.setTemporalEaseAtKey(2, [pe2], [pe2]);
+        }
+        s3Out.created.push(piv.name);
+      } else if (rig === "dolly") {
+        cp.setValueAtTime(0, [CT[0], CT[1], CT[2] - dist * 1.4]);
+        cp.setValueAtTime(dur, [CT[0], CT[1], CT[2] - dist * 0.7]);
+      } else if (rig === "grua") {
+        cp.setValueAtTime(0, [CT[0], CT[1] - dist * 0.9, CT[2] - dist]);
+        cp.setValueAtTime(dur, [CT[0], CT[1] - dist * 0.1, CT[2] - dist]);
+      } else if (rig === "paralaxe") {
+        cp.setValueAtTime(0, [CT[0] - dist * 0.25, CT[1], CT[2] - dist]);
+        cp.setValueAtTime(dur, [CT[0] + dist * 0.25, CT[1], CT[2] - dist]);
+        ca.setValueAtTime(0, [CT[0] - dist * 0.08, CT[1], CT[2]]);
+        ca.setValueAtTime(dur, [CT[0] + dist * 0.08, CT[1], CT[2]]);
+      } else {
+        __mcpFail("INVALID_PARAMS", "rig must be orbita, dolly, grua or paralaxe.");
+      }
+      if (rig !== "orbita") {
+        var ease = new KeyframeEase(0, 60);
+        for (var ki = 1; ki <= cp.numKeys; ki++) cp.setTemporalEaseAtKey(ki, [ease], [ease]);
+      }
+      s3Out.created.push(camL.name);
+      s3Out.target = CT;
+      return s3Out;
+    }
+    __mcpFail("INVALID_PARAMS", "operation must be setup, mesh, material, lighting, camera, animate, c4d.");
+  }
+
+  if (action === "ae.parallax") {
+    // 2.5D parallax: photos (a landscape, a cut-out person, sky and ground split apart) become planes at different
+    // depths in front of one camera, sized so that each plane looks as framed from the first frame and never shows
+    // its edge while the camera moves; text planes sit between them (behind the person, in front of the landscape)
+    // with a letter reveal or a crossing move. Classic 3D renders image planes fast; a new empty comp is switched to it.
+    var pW = params.width || 1920, pH = params.height || 1080, pDur = params.duration || 8, pFps = params.frameRate || 30;
+    var pComp;
+    if (params.newComp !== false) {
+      pComp = app.project.items.addComp(String(params.compName || "Paralaxe"), pW, pH, 1, pDur, pFps);
+    } else {
+      pComp = __aeFindComp(params.compName, params.compIndex);
+      pW = pComp.width;
+      pH = pComp.height;
+      pDur = pComp.duration;
+    }
+    var pOut = { comp: pComp.name, planes: [], texts: [], warnings: [] };
+    // LIVE FINDING (27.0.1): "ADBE Advanced 3d" is Classic 3D. Only an empty comp is switched (a comp with meshes
+    // crashed After Effects when switched to Classic 3D).
+    if (pComp.numLayers === 0 && params.renderer !== "avancado") {
+      try {
+        if (pComp.renderer !== "ADBE Advanced 3d") pComp.renderer = "ADBE Advanced 3d";
+      } catch (_eR) {}
+    } else if (params.renderer === "avancado") {
+      try {
+        if (pComp.renderer !== "ADBE Calder") pComp.renderer = "ADBE Calder";
+      } catch (_eR2) {}
+    }
+    pOut.renderer = pComp.renderer;
+    var pcx = pW / 2, pcy = pH / 2;
+    var cam = pComp.layers.addCamera("Camera paralaxe", [pcx, pcy]);
+    var camOpt = cam.property("ADBE Camera Options Group");
+    var zoom = camOpt.property("ADBE Camera Zoom").value;
+    var camPos = cam.property("ADBE Transform Group").property("ADBE Position");
+    var camPoi = cam.property("ADBE Transform Group").property("ADBE Anchor Point");
+    var amt = typeof params.amount === "number" ? params.amount : 0.5;
+    var move = String(params.move || "empurrar-lateral");
+    var dx = 0, dy = 0, dz = 0, orbitDeg = 0;
+    if (move === "lateral" || move === "empurrar-lateral") dx = pW * 0.14 * amt;
+    if (move === "subir") dy = pH * 0.14 * amt;
+    if (move === "empurrar" || move === "empurrar-lateral") dz = zoom * 0.3 * amt;
+    if (move === "afastar") dz = -zoom * 0.3 * amt;
+    if (move === "orbita") orbitDeg = 10 * amt;
+    if (move === "parada") { dx = 0; dz = 0; }
+    var t0 = 0, t1 = pDur;
+    var start = [pcx - dx / 2, pcy + dy / 2, -zoom];
+    var end = [pcx + dx / 2, pcy - dy / 2, -zoom + dz];
+    camPos.setValueAtTime(t0, start);
+    camPos.setValueAtTime(t1, end);
+    camPoi.setValueAtTime(t0, [start[0], start[1], 0]);
+    camPoi.setValueAtTime(t1, [end[0], end[1], 0]);
+    if (orbitDeg) {
+      // A short arc around the focus plane: the point of interest stays, the camera swings on X.
+      var r = zoom;
+      var a0 = -orbitDeg * Math.PI / 180, a1 = orbitDeg * Math.PI / 180;
+      camPos.setValueAtTime(t0, [pcx + Math.sin(a0) * r, pcy, -Math.cos(a0) * r]);
+      camPos.setValueAtTime(t1, [pcx + Math.sin(a1) * r, pcy, -Math.cos(a1) * r]);
+      camPoi.setValueAtTime(t0, [pcx, pcy, 0]);
+      camPoi.setValueAtTime(t1, [pcx, pcy, 0]);
+      dx = Math.sin(a1) * r * 2;
+    }
+    var pe = new KeyframeEase(0, 40);
+    for (var pk = 1; pk <= camPos.numKeys; pk++) {
+      camPos.setTemporalEaseAtKey(pk, [pe], [pe]);
+      try {
+        camPoi.setTemporalEaseAtKey(pk, [pe], [pe]);
+      } catch (_eP) {}
+    }
+    // Widest view of a plane at depth z over the move: the camera starts at -zoom and may come closer (push) or go back.
+    var kAt = function (z) {
+      var nearest = Math.min(0, dz);
+      return (zoom + z - nearest) / zoom;
+    };
+    var safety = 1.04 + (orbitDeg ? 0.08 : 0);
+    var planes = params.planes || [];
+    // One overscan for every frame-filling plane, taken from the nearest one (it slides the most): planes cut from
+    // the same photo then line up exactly on the first frame.
+    var kMin = Infinity;
+    for (var pq = 0; pq < planes.length; pq++) {
+      if (String(planes[pq].fit || "cobrir") !== "cobrir") continue;
+      var zq = typeof planes[pq].depth === "number" ? Math.max(planes[pq].depth, -zoom * 0.8) : 0;
+      kMin = Math.min(kMin, (zoom + zq) / zoom);
+    }
+    var overW = kMin < Infinity ? 1 + Math.abs(dx) / (pW * kMin) : 1;
+    var overH = kMin < Infinity ? 1 + Math.abs(dy) / (pH * kMin) : 1;
+    var made = [];
+    for (var pi = 0; pi < planes.length; pi++) {
+      var pl = planes[pi];
+      var pf = new File(String(pl.path));
+      if (!pf.exists) __mcpFail("FILE_NOT_FOUND", "Plane image not found: " + pl.path);
+      var pItem = app.project.importFile(new ImportOptions(pf));
+      var L = pComp.layers.add(pItem, pDur);
+      L.name = String(pl.name || pItem.name);
+      L.threeDLayer = true;
+      var z = typeof pl.depth === "number" ? pl.depth : 0;
+      if (z < -zoom * 0.8) {
+        pOut.warnings.push("'" + L.name + "': depth " + z + " is too close to the camera; set to " + Math.round(-zoom * 0.8) + ".");
+        z = -zoom * 0.8;
+      }
+      var k = kAt(z);
+      var k0 = (zoom + z) / zoom;
+      var iw = pItem.width, ih = pItem.height;
+      var fit = String(pl.fit || "cobrir");
+      var T = L.property("ADBE Transform Group");
+      var sc, anchor, posX, posY;
+      var xFrac = typeof pl.x === "number" ? pl.x : 0.5;
+      if (fit === "cobrir") {
+        // k (not k0) covers a camera that comes closer; the overscan covers the slide.
+        sc = Math.max((pW * k * overW) / iw, (pH * k * overH) / ih) * safety * 100;
+        anchor = [iw / 2, ih / 2];
+        posX = pcx + (xFrac - 0.5) * pW * k0;
+        posY = pcy + (typeof pl.y === "number" ? (pl.y - 0.5) * pH * k0 : 0);
+      } else {
+        var hf = typeof pl.height === "number" ? pl.height : 0.9;
+        sc = (hf * pH * k0 / ih) * 100;
+        var align = String(pl.align || "base");
+        if (align === "base") {
+          anchor = [iw / 2, ih];
+          // Bottom edge below the lowest frame edge seen during the move, so the cut never shows.
+          posY = pcy + (pH / 2) * k + Math.abs(dy) + pH * 0.02 * k;
+        } else {
+          anchor = [iw / 2, ih / 2];
+          posY = pcy + (typeof pl.y === "number" ? (pl.y - 0.5) * pH * k0 : 0);
+        }
+        posX = pcx + (xFrac - 0.5) * pW * k0;
+      }
+      T.property("ADBE Anchor Point").setValue([anchor[0], anchor[1], 0]);
+      T.property("ADBE Position").setValue([posX, posY, z]);
+      T.property("ADBE Scale").setValue([sc, sc, 100]);
+      // Pixels on screen per source pixel at the first frame: above ~1.15 the photo looks soft.
+      var onScreen = (sc / 100) / k0;
+      var info = { name: L.name, depth: z, scale: Math.round(sc * 10) / 10, screenScale: Math.round(onScreen * 100) / 100, fit: fit };
+      if (onScreen > 1.15) pOut.warnings.push("'" + L.name + "' is enlarged " + Math.round(onScreen * 100) + "% on screen: use a larger image (" + Math.ceil(iw * onScreen) + " px wide) or it looks soft.");
+      pOut.planes.push(info);
+      made.push({ layer: L, z: z });
+    }
+    var texts = params.texts || [];
+    var fonts = params.fonts || {};
+    for (var ti = 0; ti < texts.length; ti++) {
+      var tx = texts[ti];
+      // fixo: true = locked to the screen (a signature or a lower line that must not drift with the camera).
+      var fixed = tx.fixo === true;
+      var tz = fixed ? 0 : (typeof tx.depth === "number" ? tx.depth : 200);
+      var tk0 = fixed ? 1 : (zoom + tz) / zoom, tk = kAt(tz);
+      var size = (typeof tx.size === "number" ? tx.size : 160) * tk0;
+      var colour = tx.color ? __aeHexToRgb01(tx.color) : (params.textColor || [1, 1, 1]);
+      var made1 = __aeRecipeText(pComp, String(tx.name || ("Texto " + (ti + 1))), String(tx.text), String(tx.font || fonts.titulo || "Arial-BoldMT"), size, colour, "center", typeof tx.tracking === "number" ? tx.tracking : 20);
+      var TL = made1.layer;
+      TL.threeDLayer = !fixed;
+      TL.outPoint = pDur;
+      var r0 = TL.sourceRectAtTime(0, false);
+      var TT = TL.property("ADBE Transform Group");
+      TT.property("ADBE Anchor Point").setValue([r0.left + r0.width / 2, r0.top + r0.height / 2, 0]);
+      var txX = pcx + ((typeof tx.x === "number" ? tx.x : 0.5) - 0.5) * pW * tk0;
+      var txY = pcy + ((typeof tx.y === "number" ? tx.y : 0.4) - 0.5) * pH * tk0;
+      var anim = String(tx.animation || "letras");
+      if (fixed && anim !== "letras" && anim !== "nenhuma") anim = "letras";
+      var ts = typeof tx.start === "number" ? tx.start : 0.4;
+      var tdur = typeof tx.seconds === "number" ? tx.seconds : (anim === "atravessar" ? pDur - ts : 1.4);
+      var tpos = TT.property("ADBE Position");
+      if (anim === "atravessar") {
+        // From beyond the right edge to beyond the left edge of the view at that depth.
+        var half = (pW * tk) / 2 + Math.abs(dx) + r0.width / 2;
+        tpos.setValueAtTime(ts, [pcx + half, txY, tz]);
+        tpos.setValueAtTime(ts + tdur, [pcx - half, txY, tz]);
+      } else if (anim === "letras-e-deriva") {
+        tpos.setValueAtTime(0, [txX + pW * 0.04 * tk0, txY, tz]);
+        tpos.setValueAtTime(pDur, [txX - pW * 0.04 * tk0, txY, tz]);
+      } else {
+        tpos.setValue(fixed ? [txX, txY] : [txX, txY, tz]);
+      }
+      if (anim === "letras" || anim === "letras-e-deriva" || (anim === "atravessar" && tx.reveal !== false)) {
+        var an = TL.property("ADBE Text Properties").property("ADBE Text Animators").addProperty("ADBE Text Animator");
+        an.name = "Entrada por letra";
+        var ap = an.property("ADBE Text Animator Properties");
+        ap.addProperty("ADBE Text Position 3D").setValue([0, size * 0.5, 0]);
+        ap.addProperty("ADBE Text Opacity").setValue(0);
+        var sel = an.property("ADBE Text Selectors").addProperty("ADBE Text Selector");
+        try {
+          sel.property("ADBE Text Range Advanced").property("ADBE Text Range Shape").setValue(2);
+          sel.property("ADBE Text Range Advanced").property("ADBE Text Levels Min Ease").setValue(60);
+        } catch (_eSel) {}
+        var revealDur = Math.min(1.4, Math.max(0.6, String(tx.text).length * 0.06));
+        __aeRecipeKeys(sel.property("ADBE Text Percent Offset"), [[ts, -100], [ts + revealDur, 100]], 70);
+      }
+      if (anim !== "atravessar" && anim !== "nenhuma") {
+        for (var tk2 = 1; tk2 <= tpos.numKeys; tk2++) tpos.setTemporalEaseAtKey(tk2, [new KeyframeEase(0, 33)], [new KeyframeEase(0, 33)]);
+      }
+      if (fixed) {
+        if (txX - r0.width / 2 < pW * 0.04 || txX + r0.width / 2 > pW * 0.96) pOut.warnings.push("'" + TL.name + "' is wider than the safe area: move it toward the centre or make it smaller.");
+      } else if (anim !== "atravessar") {
+        // Where the text lands on screen at the first and the last frame: a near text slides more than a far one.
+        var tw = r0.width / 2;
+        var cx0 = start[0], cx1 = end[0];
+        var f0 = zoom / (zoom + tz), f1 = zoom / Math.max(1, zoom + tz - dz);
+        var drift = anim === "letras-e-deriva" ? pW * 0.04 * tk0 : 0;
+        var sx = [pcx + (txX + drift - cx0) * f0, pcx + (txX - drift - cx1) * f1];
+        var minX = Math.min(sx[0] - tw * f0, sx[1] - tw * f1), maxX = Math.max(sx[0] + tw * f0, sx[1] + tw * f1);
+        if (minX < pW * 0.04 || maxX > pW * 0.96) pOut.warnings.push("'" + TL.name + "' leaves the safe area during the move (" + Math.round(minX) + " to " + Math.round(maxX) + " px): move it toward the centre, make it smaller, use a smaller amount, or lock it to the screen with fixo: true.");
+      }
+      pOut.texts.push({ name: TL.name, depth: fixed ? "tela" : tz, size: Math.round(size), font: made1.fontApplied, animation: anim });
+    }
+    // Depth of field on the focus plane: the distance follows the camera as it moves.
+    if (params.focus) {
+      var fl = null;
+      try {
+        fl = pComp.layer(String(params.focus));
+      } catch (_eF) {}
+      if (fl) {
+        camOpt.property("ADBE Camera Depth of Field").setValue(1);
+        camOpt.property("ADBE Camera Aperture").setValue((typeof params.blur === "number" ? params.blur : 0.5) * 200);
+        camOpt.property("ADBE Camera Blur Level").setValue(100);
+        camOpt.property("ADBE Camera Focus Distance").expression = "var L = thisComp.layer(\"" + fl.name.replace(/"/g, "\\\"") + "\"); length(L.toWorld(L.anchorPoint), transform.position);";
+        pOut.focus = fl.name;
+      } else {
+        pOut.warnings.push("focus: no layer called '" + params.focus + "'.");
+      }
+    }
+    cam.moveToBeginning();
+    pComp.openInViewer();
+    pOut.camera = { move: move, zoom: Math.round(zoom), dx: Math.round(dx), dz: Math.round(dz), dy: Math.round(dy) };
+    pOut.duration = pDur;
+    return pOut;
+  }
+
+  if (action === "ae.graphics.template") {
+    // One base template for pr_plan_graphics: counter, list, choice, quote, name or cta. Every look value is driven by
+    // the "Controles" null (position in % of the frame, accent colour) so Premiere can place and tint it; in and out
+    // animations are expressions on time and thisComp.duration, with protected regions so a longer clip only holds.
+    var gW = params.width || 1920, gH = params.height || 1080, gDur = params.duration || 5, gFps = params.frameRate || 30;
+    var gType = String(params.type);
+    var gU = Math.min(gW, gH) / 1080;
+    var gVert = gH > gW;
+    var gAccent = __aeHexToRgb01(params.accent || "#FFC107");
+    var gInk = __aeHexToRgb01(params.text || "#FFFFFF");
+    var gPlate = __aeHexToRgb01(params.plate || "#111111");
+    var gFont = params.font || "Montserrat-SemiBold";
+    var gFontBold = params.fontBold || gFont;
+    var gComp = __aeRecipeComp(params.compName || ("Grafico " + gType), gW, gH, gDur, gFps);
+    var gFonts = {};
+    // protected regions: Premiere stretches only the middle when the clip is longer or shorter
+    try {
+      var mIn = new MarkerValue("Entrada");
+      mIn.duration = 0.6;
+      mIn.protectedRegion = true;
+      gComp.markerProperty.setValueAtTime(0, mIn);
+      var mOut = new MarkerValue("Saida");
+      mOut.duration = 0.5;
+      mOut.protectedRegion = true;
+      gComp.markerProperty.setValueAtTime(gDur - 0.5, mOut);
+    } catch (_eM) {}
+    var ctl = gComp.layers.addNull(gDur);
+    ctl.name = "Controles";
+    ctl.enabled = false;
+    var fxP = ctl.property("ADBE Effect Parade");
+    var sx = fxP.addProperty("ADBE Slider Control");
+    sx.name = "Posicao X (%)";
+    var sy = fxP.addProperty("ADBE Slider Control");
+    sy.name = "Posicao Y (%)";
+    var cc = fxP.addProperty("ADBE Color Control");
+    cc.name = "Cor de destaque";
+    // Size in % of the normal size, which is 35 % bigger on vertical (a phone shows the frame small). The slider's
+    // UI range is 0-100 and not scriptable: ae_build_graphics_templates widens it to 0-300 in the .mogrt afterwards.
+    var sz = fxP.addProperty("ADBE Slider Control");
+    sz.name = "Tamanho (%)";
+    var defX = typeof params.x === "number" ? params.x : 50, defY = typeof params.y === "number" ? params.y : 50;
+    ctl.property("ADBE Effect Parade").property("Posicao X (%)").property(1).setValue(defX);
+    ctl.property("ADBE Effect Parade").property("Posicao Y (%)").property(1).setValue(defY);
+    ctl.property("ADBE Effect Parade").property("Cor de destaque").property(1).setValue(gAccent);
+    ctl.property("ADBE Effect Parade").property("Tamanho (%)").property(1).setValue(typeof params.size === "number" ? params.size : 100);
+    var gBase = typeof params.baseScale === "number" ? params.baseScale : (gVert ? 135 : 100);
+    var ACC = "thisComp.layer(\"Controles\").effect(\"Cor de destaque\")(1)";
+    var STR = "function __s(L){var v=L.text.sourceText.value;return (typeof v==='string')?v:String(v.text!==undefined?v.text:v);}\n";
+    var nullAt = function (name, parent) {
+      var n = gComp.layers.addNull(gDur);
+      n.name = name;
+      n.property("ADBE Transform Group").property("ADBE Anchor Point").setValue([0, 0, 0]);
+      n.property("ADBE Transform Group").property("ADBE Position").setValue([0, 0, 0]);
+      if (parent) {
+        n.parent = parent;
+        n.property("ADBE Transform Group").property("ADBE Scale").setValue([100, 100, 100]);
+      }
+      return n;
+    };
+    var grafico = nullAt("Grafico", null);
+    var conteudo = nullAt("Conteudo", grafico);
+    grafico.property("ADBE Transform Group").property("ADBE Position").expression =
+      "var c=thisComp.layer(\"Controles\"); [thisComp.width*c.effect(\"Posicao X (%)\")(1)/100, thisComp.height*c.effect(\"Posicao Y (%)\")(1)/100]";
+    grafico.property("ADBE Transform Group").property("ADBE Scale").expression =
+      "var d=thisComp.duration; var z=" + gBase + "*thisComp.layer(\"Controles\").effect(\"Tamanho (%)\")(1)/100; var k=z*ease(time,0,0.4,0.88,1)*ease(time,d-0.35,d,1,0.95); [k,k]";
+    var fade = function (L, delay, extra) {
+      L.property("ADBE Transform Group").property("ADBE Opacity").expression =
+        STR + "var d=thisComp.duration; var o=ease(time," + delay + "," + (delay + 0.3) + ",0,1)*ease(time,d-0.3,d,1,0);" + (extra || "") + " 100*o";
+    };
+    var txt = function (name, text, size, bold, justify, x, y, accent) {
+      var r = __aeRecipeText(gComp, name, text, bold ? gFontBold : gFont, Math.round(size * gU), accent ? gAccent : gInk, justify || "left");
+      gFonts[r.fontApplied] = true;
+      r.layer.parent = conteudo;
+      // parenting keeps the world size: with the Grafico scale expression already on, the child would get 1/scale
+      r.layer.property("ADBE Transform Group").property("ADBE Scale").setValue([100, 100]);
+      r.layer.property("ADBE Transform Group").property("ADBE Position").setValue([Math.round(x * gU), Math.round(y * gU)]);
+      if (accent) {
+        var fl = r.layer.property("ADBE Effect Parade").addProperty("ADBE Fill");
+        fl.property("ADBE Fill-0002").expression = ACC;
+      }
+      return r.layer;
+    };
+    var shape = function (name, kind, fillExpr, fillRgb, opacity) {
+      var L = gComp.layers.addShape();
+      L.name = name;
+      L.parent = conteudo;
+      L.property("ADBE Transform Group").property("ADBE Scale").setValue([100, 100]);
+      var grp = L.property("ADBE Root Vectors Group").addProperty("ADBE Vector Group");
+      var vecs = grp.property("ADBE Vectors Group");
+      vecs.addProperty(kind === "ellipse" ? "ADBE Vector Shape - Ellipse" : "ADBE Vector Shape - Rect");
+      var fill = vecs.addProperty("ADBE Vector Graphic - Fill");
+      fill.property("ADBE Vector Fill Color").setValue(fillRgb || gPlate);
+      if (fillExpr) fill.property("ADBE Vector Fill Color").expression = fillExpr;
+      if (typeof opacity === "number") fill.property("ADBE Vector Fill Opacity").setValue(opacity);
+      L.property("ADBE Transform Group").property("ADBE Anchor Point").setValue([0, 0]);
+      L.property("ADBE Transform Group").property("ADBE Position").setValue([0, 0]);
+      return L;
+    };
+    var shapeProp = function (L, which) {
+      var kind = L.property("ADBE Root Vectors Group").property(1).property("ADBE Vectors Group").property(1);
+      return kind.property(which);
+    };
+    // bounding box of text layers in Conteudo space, measured once the in-animation has settled
+    var BB = function (names, extraLeft) {
+      return STR + "var N=" + JSON.stringify(names) + ", Ts=Math.min(1.5,thisComp.duration/2), l=1e9,t=1e9,r=-1e9,b=-1e9;\n" +
+        "for (var i=0;i<N.length;i++){var L=thisComp.layer(N[i]); if(__s(L).replace(/\\s/g,'')==='') continue; var R=L.sourceRectAtTime(Ts,false); var p=L.transform.position.valueAtTime(Ts);\n" +
+        " l=Math.min(l,p[0]+R.left); t=Math.min(t,p[1]+R.top); r=Math.max(r,p[0]+R.left+R.width); b=Math.max(b,p[1]+R.top+R.height);}\n" +
+        "if (l>r){l=0;r=0;t=0;b=0;} l-=" + Math.round((extraLeft || 0) * gU) + ";\n";
+    };
+    var plate = function (names, pad, radius, extraLeft) {
+      var P = shape("Caixa", "rect", null, gPlate, 88);
+      shapeProp(P, "ADBE Vector Rect Size").expression = BB(names, extraLeft) + "[r-l+" + Math.round(pad * gU) * 2 + ", b-t+" + Math.round(pad * gU) * 2 + "]";
+      shapeProp(P, "ADBE Vector Rect Position").expression = BB(names, extraLeft) + "[(l+r)/2,(t+b)/2]";
+      shapeProp(P, "ADBE Vector Rect Roundness").setValue(Math.round(radius * gU));
+      fade(P, 0);
+      return P;
+    };
+    var centerOn = function (names, mode, extraLeft) {
+      conteudo.property("ADBE Transform Group").property("ADBE Position").expression =
+        BB(names, extraLeft) + (mode === "left" ? "[-l, -(t+b)/2]" : "[-(l+r)/2, -(t+b)/2]");
+    };
+    var fields = [];
+    var field = function (layer, name) {
+      fields.push({ layerName: layer, name: name || layer });
+    };
+    if (gType === "counter") {
+      var val = txt("Valor", params.sample || "30%", 150, true, "center", 0, 0, true);
+      var rot = txt("Rotulo", "das vendas", 42, false, "center", 0, 70, false);
+      val.property("ADBE Text Properties").property("ADBE Text Document").expression =
+        "var s=(typeof value==='string')?value:String(value.text!==undefined?value.text:value); var m=s.match(/\\d[\\d.]*(,\\d+)?/);\n" +
+        "if(!m){s}else{var raw=m[0]; var dec=raw.indexOf(',')>=0?raw.split(',')[1].length:0; var n=parseFloat(raw.replace(/\\./g,'').replace(',','.'));\n" +
+        "var v=(n*ease(time,0.15,1.2,0,1)).toFixed(dec).split('.'); var ip=(raw.indexOf('.')>=0||n>=10000)?v[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g,'.'):v[0];\n" +
+        "s.replace(raw, ip+(dec?','+v[1]:''))}";
+      fade(val, 0.05);
+      fade(rot, 0.6, "if(__s(thisLayer).replace(/\\s/g,'')==='') o=0;");
+      plate(["Valor", "Rotulo"], 40, 28);
+      centerOn(["Valor", "Rotulo"], "center");
+      field("Valor");
+      field("Rotulo");
+    } else if (gType === "list") {
+      var ttl = txt("Titulo", "3 dicas", 46, true, "left", 0, 0, true);
+      fade(ttl, 0.05, "if(__s(thisLayer).replace(/\\s/g,'')==='') o=0;");
+      var itemNames = ["Titulo"];
+      for (var li = 1; li <= 4; li++) {
+        var it = txt("Item " + li, li < 4 ? "Item " + li : "", 40, false, "left", 0, 30 + li * 66, false);
+        fade(it, 0.25 + li * 0.25, "if(__s(thisLayer).replace(/\\s/g,'')==='') o=0;");
+        var dot = shape("Ponto " + li, "ellipse", ACC, gAccent, 100);
+        shapeProp(dot, "ADBE Vector Ellipse Size").setValue([Math.round(14 * gU), Math.round(14 * gU)]);
+        shapeProp(dot, "ADBE Vector Ellipse Position").setValue([Math.round(-30 * gU), Math.round((30 + li * 66 - 14) * gU)]);
+        dot.property("ADBE Transform Group").property("ADBE Opacity").expression =
+          STR + "var d=thisComp.duration; var o=ease(time," + (0.25 + li * 0.25) + "," + (0.55 + li * 0.25) + ",0,1)*ease(time,d-0.3,d,1,0); (__s(thisComp.layer(\"Item " + li + "\")).replace(/\\s/g,'')==='')?0:100*o";
+        itemNames.push("Item " + li);
+        field("Item " + li);
+      }
+      plate(itemNames, 40, 24, 48);
+      centerOn(itemNames, "center", 48);
+      fields.unshift({ layerName: "Titulo", name: "Titulo" });
+    } else if (gType === "choice") {
+      // full frame: two halves (side by side, or top and bottom on vertical), "OU" badge in the middle
+      grafico.property("ADBE Transform Group").property("ADBE Position").expression = "[0,0]";
+      grafico.property("ADBE Transform Group").property("ADBE Scale").expression = "[100,100]";
+      var halfA = shape("Lado A", "rect", ACC, gAccent, 100);
+      var halfB = shape("Lado B", "rect", null, gPlate, 100);
+      var hw = gVert ? gW : gW / 2, hh = gVert ? gH / 2 : gH;
+      shapeProp(halfA, "ADBE Vector Rect Size").setValue([hw, hh]);
+      shapeProp(halfB, "ADBE Vector Rect Size").setValue([hw, hh]);
+      var slide = function (L, cx, cy, dx, dy) {
+        shapeProp(L, "ADBE Vector Rect Position").expression =
+          "var d=thisComp.duration; var k=(1-ease(time,0,0.45,0,1))+(1-ease(time,d-0.4,d,1,0)); [" + cx + "+(" + dx + ")*k, " + cy + "+(" + dy + ")*k]";
+      };
+      slide(halfA, hw / 2, hh / 2, gVert ? 0 : -hw, gVert ? -hh : 0);
+      slide(halfB, gVert ? hw / 2 : gW - hw / 2, gVert ? gH - hh / 2 : hh / 2, gVert ? 0 : hw, gVert ? hh : 0);
+      var ta = txt("Opcao A", "Video", 90, true, "center", gVert ? gW / 2 / gU : gW / 4 / gU, gVert ? gH / 4 / gU + 30 : gH / 2 / gU + 30, false);
+      var tb = txt("Opcao B", "Carrossel", 90, true, "center", gVert ? gW / 2 / gU : (gW * 3) / 4 / gU, gVert ? (gH * 3) / 4 / gU + 30 : gH / 2 / gU + 30, false);
+      // dark text on the accent side
+      var fa = ta.property("ADBE Effect Parade").addProperty("ADBE Fill");
+      fa.property("ADBE Fill-0002").setValue(gPlate);
+      fade(ta, 0.3);
+      fade(tb, 0.4);
+      var badge = shape("Selo OU", "ellipse", null, [1, 1, 1], 100);
+      shapeProp(badge, "ADBE Vector Ellipse Size").setValue([Math.round(150 * gU), Math.round(150 * gU)]);
+      shapeProp(badge, "ADBE Vector Ellipse Position").setValue([gW / 2, gH / 2]);
+      fade(badge, 0.45);
+      var ou = txt("OU", params.orWord || "OU", 54, true, "center", gW / 2 / gU, gH / 2 / gU + 19, false);
+      var fo = ou.property("ADBE Effect Parade").addProperty("ADBE Fill");
+      fo.property("ADBE Fill-0002").setValue(gPlate);
+      fade(ou, 0.5);
+      field("Opcao A");
+      field("Opcao B");
+      field("OU", "Palavra do meio");
+    } else if (gType === "quote") {
+      var mark = txt("Aspas", "\u201C", 160, true, "left", -10, 20, true);
+      fade(mark, 0.05);
+      var qt = txt("Citacao", "O segredo \u00E9 const\u00E2ncia,\rn\u00E3o sorte.", 52, true, "left", 0, 45, false);
+      fade(qt, 0.25);
+      plate(["Aspas", "Citacao"], 44, 24);
+      centerOn(["Aspas", "Citacao"], "center");
+      field("Citacao");
+    } else if (gType === "name") {
+      var nm = txt("Nome", "Nome Sobrenome", 60, true, "left", 0, 0, false);
+      var fn = txt("Funcao", "Funcao", 36, false, "left", 0, 56, true);
+      fade(nm, 0.2);
+      fade(fn, 0.35, "if(__s(thisLayer).replace(/\\s/g,'')==='') o=0;");
+      plate(["Nome", "Funcao"], 30, 10, 18);
+      var bar = shape("Barra", "rect", ACC, gAccent, 100);
+      shapeProp(bar, "ADBE Vector Rect Size").expression = BB(["Nome", "Funcao"], 18) + "var k=ease(time,0,0.35,0,1)*ease(time,thisComp.duration-0.3,thisComp.duration,1,0); [" + Math.round(10 * gU) + ", (b-t+" + Math.round(60 * gU) + ")*k]";
+      shapeProp(bar, "ADBE Vector Rect Position").expression = BB(["Nome", "Funcao"], 18) + "[l-" + Math.round(30 * gU) + ", (t+b)/2]";
+      centerOn(["Nome", "Funcao"], gVert ? "center" : "left", 18 + 30 + 10);
+      field("Nome");
+      field("Funcao");
+    } else if (gType === "cta") {
+      var ct = txt("Chamada", "Segue o perfil", 50, true, "center", 0, 0, false);
+      var fc = ct.property("ADBE Effect Parade").addProperty("ADBE Fill");
+      fc.property("ADBE Fill-0002").setValue(gPlate);
+      fade(ct, 0.15);
+      var pill = shape("Botao", "rect", ACC, gAccent, 100);
+      shapeProp(pill, "ADBE Vector Rect Size").expression = BB(["Chamada"]) + "[r-l+" + Math.round(56 * gU) * 2 + ", b-t+" + Math.round(30 * gU) * 2 + "]";
+      shapeProp(pill, "ADBE Vector Rect Position").expression = BB(["Chamada"]) + "[(l+r)/2,(t+b)/2]";
+      shapeProp(pill, "ADBE Vector Rect Roundness").setValue(Math.round(200 * gU));
+      pill.property("ADBE Transform Group").property("ADBE Scale").expression =
+        "var d=thisComp.duration; var k=(time<0.3)?ease(time,0.1,0.3,0.6,1.08):ease(time,0.3,0.45,1.08,1); var p=1+0.04*Math.sin(Math.max(0,time-0.6)*6)*ease(time,0.6,1,0,1)*ease(time,d-0.8,d-0.4,1,0); [100*k*p,100*k*p]";
+      fade(pill, 0.1);
+      centerOn(["Chamada"], "center");
+      field("Chamada");
+    } else {
+      __mcpFail("INVALID_PARAMS", "type must be counter, list, choice, quote, name or cta.");
+    }
+    // the shapes go behind the texts
+    for (var zl = gComp.numLayers; zl >= 1; zl--) {
+      var LZ = gComp.layer(zl);
+      if (LZ.name === "Caixa" || LZ.name === "Botao" || LZ.name === "Lado A" || LZ.name === "Lado B") LZ.moveToEnd();
+    }
+    var gErr = [];
+    for (var el = 1; el <= gComp.numLayers; el++) {
+      var LE = gComp.layer(el);
+      var chkList = [LE.property("ADBE Transform Group").property("ADBE Position"), LE.property("ADBE Transform Group").property("ADBE Opacity")];
+      try {
+        chkList.push(LE.property("ADBE Text Properties").property("ADBE Text Document"));
+      } catch (_eT) {}
+      for (var ce = 0; ce < chkList.length; ce++) {
+        try {
+          if (chkList[ce] && chkList[ce].expressionError) gErr.push(LE.name + ": " + String(chkList[ce].expressionError).substring(0, 140));
+        } catch (_eC) {}
+      }
+    }
+    fields.push({ layerName: "Controles", name: "Posicao X (%)", propertyPath: ["ADBE Effect Parade", "Posicao X (%)", "ADBE Slider Control-0001"] });
+    fields.push({ layerName: "Controles", name: "Posicao Y (%)", propertyPath: ["ADBE Effect Parade", "Posicao Y (%)", "ADBE Slider Control-0001"] });
+    fields.push({ layerName: "Controles", name: "Cor de destaque", propertyPath: ["ADBE Effect Parade", "Cor de destaque", "ADBE Color Control-0001"] });
+    if (gType !== "choice") fields.push({ layerName: "Controles", name: "Tamanho (%)", propertyPath: ["ADBE Effect Parade", "Tamanho (%)", "ADBE Slider Control-0001"] });
+    var fontList = [];
+    for (var fk in gFonts) if (gFonts.hasOwnProperty(fk)) fontList.push(fk);
+    return { compName: gComp.name, width: gW, height: gH, duration: gDur, fonts: fontList, expressionErrors: gErr, mogrtFields: fields };
+  }
+
+  if (action === "ae.recipe.kineticType") {
+    // Kinetic type: flip (letters turn in on X), echo (stacked copies follow the word), slot (words roll up inside a
+    // window) or pushIn (slow zoom while the letters open up).
+    var kW = params.width || 1080, kH = params.height || 1920, kDur = params.duration || 4, kFps = params.frameRate || 30;
+    var kU = Math.min(kW, kH) / 1080;
+    var kC = params.colors, kF = params.fonts;
+    var kStyle = String(params.style || "flip");
+    var kComp = __aeRecipeComp(params.compName || ("Tipografia " + kStyle), kW, kH, kDur, kFps);
+    if (params.background !== false) {
+      var kBg = kComp.layers.addSolid(kC.fundo, "Fundo", kW, kH, 1, kDur);
+      kBg.locked = true;
+    }
+    var kText = String(params.text || "TEXTO");
+    if (params.upperCase !== false) kText = kText.toUpperCase();
+    var kLines = kText.split(/\r|\n/);
+    var kLong = 1;
+    for (var kl = 0; kl < kLines.length; kl++) kLong = Math.max(kLong, kLines[kl].length);
+    var kSize = params.size ? Math.round(params.size * kU) : Math.round(Math.min((kW * 0.86) / (kLong * 0.62), (kH * 0.5) / (kLines.length * 1.15), 260 * kU));
+    var kT = __aeRecipeText(kComp, "Texto", kLines.join("\r"), kF.titulo, kSize, kC.texto, "center");
+    var kL = kT.layer;
+    var kBaseY = kH / 2 + kSize * 0.35 - ((kLines.length - 1) * kSize * 1.15) / 2;
+    kL.property("ADBE Transform Group").property("ADBE Position").setValue([kW / 2, kBaseY]);
+    var kAnims = kL.property("ADBE Text Properties").property("ADBE Text Animators");
+    var kAddAnim = function (name, basedOn) {
+      var an = kAnims.addProperty("ADBE Text Animator");
+      an.name = name;
+      var sl = an.property("ADBE Text Selectors").addProperty("ADBE Text Selector");
+      try {
+        sl.property("ADBE Text Range Advanced").property("ADBE Text Range Type2").setValue(basedOn);
+        sl.property("ADBE Text Range Advanced").property("ADBE Text Range Shape").setValue(2);
+        sl.property("ADBE Text Range Advanced").property("ADBE Text Levels Max Ease").setValue(70);
+      } catch (_eA) {}
+      return { props: an.property("ADBE Text Animator Properties"), sel: sl };
+    };
+    var kOutOp = kL.property("ADBE Transform Group").property("ADBE Opacity");
+    __aeRecipeKeys(kOutOp, [[kDur - 0.35, 100], [kDur - 0.05, 0]], 60);
+    if (kStyle === "flip") {
+      kL.threeDPerChar = true;
+      var fA = kAddAnim("Virar", 1);
+      fA.props.addProperty("ADBE Text Rotation X").setValue(-90);
+      fA.props.addProperty("ADBE Text Opacity").setValue(0);
+      __aeRecipeKeys(fA.sel.property("ADBE Text Percent Offset"), [[0.1, -100], [1.4, 100]], 80);
+    } else if (kStyle === "slot") {
+      var sA = kAddAnim("Rolar", 3);
+      sA.props.addProperty("ADBE Text Position 3D").setValue([0, kSize * 1.2, 0]);
+      __aeRecipeKeys(sA.sel.property("ADBE Text Percent Offset"), [[0.1, -100], [1.2, 100]], 85);
+      // window: only the text line shows (alpha matte from a box the size of the text)
+      var win = __aeRecipeRect(kComp, "Janela", [1, 1, 1], 100);
+      __aeRectProp(win, "ADBE Vector Rect Size").expression =
+        "var L=thisComp.layer(\"Texto\"); var r=L.sourceRectAtTime(" + (kDur - 0.5) + ",false); [r.width+" + Math.round(80 * kU) + ", r.height+" + Math.round(30 * kU) + "]";
+      __aeRectProp(win, "ADBE Vector Rect Position").expression =
+        "var L=thisComp.layer(\"Texto\"); var r=L.sourceRectAtTime(" + (kDur - 0.5) + ",false); L.toComp([r.left+r.width/2, r.top+r.height/2])";
+      win.moveBefore(kL);
+      try {
+        kL.setTrackMatte(win, TrackMatteType.ALPHA);
+      } catch (_eTm) {
+        try {
+          kL.trackMatteType = TrackMatteType.ALPHA;
+        } catch (_eTm2) {}
+      }
+    } else if (kStyle === "pushIn") {
+      var pA = kAddAnim("Abrir", 1);
+      pA.props.addProperty("ADBE Text Tracking Amount").setValue(Math.round(params.tracking || 80));
+      pA.sel.property("ADBE Text Percent Start").setValue(0);
+      pA.sel.property("ADBE Text Percent End").setValue(100);
+      var pTr = kAnims.property("Abrir").property("ADBE Text Animator Properties").property("ADBE Text Tracking Amount");
+      __aeRecipeKeys(pTr, [[0, 0], [kDur, Math.round(params.tracking || 80)]], 33);
+      var pOp = kAddAnim("Surgir", 3);
+      pOp.props.addProperty("ADBE Text Opacity").setValue(0);
+      __aeRecipeKeys(pOp.sel.property("ADBE Text Percent Offset"), [[0, -100], [1.2, 100]], 70);
+      var pSc = kL.property("ADBE Transform Group").property("ADBE Scale");
+      __aeRecipeKeys(pSc, [[0, [100, 100, 100]], [kDur, [112, 112, 100]]], 33);
+    } else if (kStyle === "echo") {
+      var eSc = kL.property("ADBE Transform Group").property("ADBE Scale");
+      __aeRecipeKeys(eSc, [[0, [0, 0, 100]], [0.45, [112, 112, 100]], [0.7, [100, 100, 100]]], 75);
+      var ePos = kL.property("ADBE Transform Group").property("ADBE Position");
+      __aeRecipeKeys(ePos, [[0, [kW / 2, kBaseY + kSize * 0.6]], [0.6, [kW / 2, kBaseY]]], 80);
+      var nCopies = Math.max(1, Math.min(6, params.copies || 4));
+      for (var ec = 1; ec <= nCopies; ec++) {
+        var cp = kL.duplicate();
+        cp.name = "Eco " + ec;
+        cp.moveAfter(kComp.layer("Texto"));
+        var lag = (0.07 * ec).toFixed(2);
+        cp.property("ADBE Transform Group").property("ADBE Position").expression = "thisComp.layer(\"Texto\").transform.position.valueAtTime(time-" + lag + ") + [0," + Math.round(kSize * 0.18 * ec) + "]";
+        cp.property("ADBE Transform Group").property("ADBE Scale").expression = "thisComp.layer(\"Texto\").transform.scale.valueAtTime(time-" + lag + ")";
+        cp.property("ADBE Transform Group").property("ADBE Opacity").expression = "thisComp.layer(\"Texto\").transform.opacity * " + (1 - ec / (nCopies + 1)).toFixed(2);
+        var ef = cp.property("ADBE Effect Parade").addProperty("ADBE Fill");
+        ef.property("ADBE Fill-0002").setValue(kC.destaque);
+      }
+    } else {
+      __mcpFail("INVALID_PARAMS", "style must be flip, slot, pushIn or echo.");
+    }
+    kComp.openInViewer();
+    return { compName: kComp.name, width: kW, height: kH, duration: kDur, style: kStyle, fontSize: kSize, fonts: { titulo: kT.fontApplied }, mogrtFields: [{ layerName: "Texto", name: "Texto" }] };
+  }
+
+  if (action === "ae.recipe.saleCountdown") {
+    // Sale timer: title, HH:MM:SS that ticks down with the video, a pulse on every second, label and call to action.
+    var sW = params.width || 1080, sH = params.height || 1920, sDur = params.duration || 10, sFps = params.frameRate || 30;
+    var sU = Math.min(sW, sH) / 1080;
+    var sC = params.colors, sF = params.fonts;
+    var sComp = __aeRecipeComp(params.compName || "Contagem regressiva", sW, sH, sDur, sFps);
+    if (params.background !== false) {
+      var sBg = sComp.layers.addSolid(sC.fundo, "Fundo", sW, sH, 1, sDur);
+      sBg.locked = true;
+    }
+    var sStart = Math.max(1, Math.round(params.startSeconds || 3 * 3600 + 59 * 60 + 59));
+    var sTitle = __aeRecipeText(sComp, "Titulo", String(params.title || "OFERTA REL\u00C2MPAGO").toUpperCase(), sF.titulo, Math.round(84 * sU), sC.destaque, "center", 40);
+    var sLabel = __aeRecipeText(sComp, "Rotulo", String(params.label || "TERMINA EM").toUpperCase(), sF.rotulo, Math.round(40 * sU), sC.textoSecundario, "center", 200);
+    var sTimer = __aeRecipeText(sComp, "Tempo", "00:00:00", sF.titulo, Math.round((params.timerSize || 190) * sU), sC.texto, "center");
+    var sCta = __aeRecipeText(sComp, "Chamada", String(params.cta || "Garanta o seu"), sF.corpo, Math.round(46 * sU), sC.texto, "center");
+    var sCy = sH / 2;
+    sTitle.layer.property("ADBE Transform Group").property("ADBE Position").setValue([sW / 2, sCy - 260 * sU]);
+    sLabel.layer.property("ADBE Transform Group").property("ADBE Position").setValue([sW / 2, sCy - 120 * sU]);
+    sTimer.layer.property("ADBE Transform Group").property("ADBE Position").setValue([sW / 2, sCy + 60 * sU]);
+    sCta.layer.property("ADBE Transform Group").property("ADBE Position").setValue([sW / 2, sCy + 250 * sU]);
+    var sNoDays = params.showDays === true;
+    sTimer.layer.property("ADBE Text Properties").property("ADBE Text Document").expression =
+      "var s=Math.max(0," + sStart + "-Math.floor(time)); function p(n){return (n<10?'0':'')+n;}\n" +
+      (sNoDays ? "var d=Math.floor(s/86400); s=s%86400; " : "var d=0; ") +
+      "var h=Math.floor(s/3600), m=Math.floor((s%3600)/60), x=s%60; (d>0?d+'d ':'')+p(h)+':'+p(m)+':'+p(x)";
+    sTimer.layer.property("ADBE Transform Group").property("ADBE Scale").expression = "var f=time%1; var k=100+5*Math.exp(-f*9)*(time>0.5?1:0); [k,k]";
+    var sPill = __aeRecipeRect(sComp, "Botao", sC.destaque, 100);
+    __aeRectProp(sPill, "ADBE Vector Rect Size").expression = "var L=thisComp.layer(\"Chamada\"); var r=L.sourceRectAtTime(1,false); [r.width+" + Math.round(90 * sU) + ", r.height+" + Math.round(50 * sU) + "]";
+    __aeRectProp(sPill, "ADBE Vector Rect Position").expression = "var L=thisComp.layer(\"Chamada\"); var r=L.sourceRectAtTime(1,false); L.toComp([r.left+r.width/2, r.top+r.height/2])";
+    __aeRectProp(sPill, "ADBE Vector Rect Roundness").setValue(Math.round(100 * sU));
+    sPill.moveAfter(sCta.layer);
+    var sCf = sCta.layer.property("ADBE Effect Parade").addProperty("ADBE Fill");
+    sCf.property("ADBE Fill-0002").setValue(sC.fundo);
+    var sIn = [[sTitle.layer, 0], [sLabel.layer, 0.15], [sTimer.layer, 0.3], [sCta.layer, 0.6], [sPill, 0.6]];
+    for (var si = 0; si < sIn.length; si++) __aeRecipeKeys(sIn[si][0].property("ADBE Transform Group").property("ADBE Opacity"), [[sIn[si][1], 0], [sIn[si][1] + 0.35, 100]], 60);
+    sComp.openInViewer();
+    return { compName: sComp.name, width: sW, height: sH, duration: sDur, startsAt: sStart, fonts: { titulo: sTitle.fontApplied, corpo: sCta.fontApplied, rotulo: sLabel.fontApplied }, mogrtFields: [{ layerName: "Titulo", name: "Titulo" }, { layerName: "Rotulo", name: "Rotulo" }, { layerName: "Chamada", name: "Chamada" }] };
+  }
+
+  if (action === "ae.recipe.particles") {
+    // CC Particle World (ships with After Effects, no plugin to buy): snow, dust, confetti, sparks or bokeh.
+    var pW = params.width || 1920, pH = params.height || 1080, pDur = params.duration || 8, pFps = params.frameRate || 30;
+    var pC = params.colors;
+    var pStyle = String(params.style || "dust");
+    var pComp = params.intoComp ? __aeFindComp(params.intoComp) : __aeRecipeComp(params.compName || ("Particulas " + pStyle), pW, pH, pDur, pFps);
+    if (!params.intoComp && params.background !== false) {
+      var pBg = pComp.layers.addSolid(pC.fundo, "Fundo", pComp.width, pComp.height, 1, pComp.duration);
+      pBg.locked = true;
+    }
+    var pSolid = pComp.layers.addSolid([0, 0, 0], "Particulas " + pStyle, pComp.width, pComp.height, 1, pComp.duration);
+    var pfx = pSolid.property("ADBE Effect Parade").addProperty("CC Particle World");
+    var pWarn = [];
+    var PRE = {
+      snow: { rate: 1.2, life: 6, vel: 0.15, grav: 0.05, ry: 0.02, rx: 1.4, py: -0.5, size: 0.04, death: 0.04, type: 11, color: [1, 1, 1], blend: "screen" },
+      dust: { rate: 0.6, life: 5, vel: 0.05, grav: -0.01, ry: 0.6, rx: 1.2, py: 0, size: 0.02, death: 0, type: 11, color: [1, 0.95, 0.85], blend: "add" },
+      confetti: { rate: 3, life: 3, vel: 1.2, grav: 0.6, ry: 0.05, rx: 0.3, py: 0.1, size: 0.05, death: 0.05, type: 5, color: null, blend: "normal" },
+      sparks: { rate: 4, life: 1.2, vel: 1.6, grav: 0.8, ry: 0.02, rx: 0.05, py: 0.2, size: 0.02, death: 0, type: 2, color: [1, 0.75, 0.3], blend: "add" },
+      bokeh: { rate: 0.25, life: 7, vel: 0.03, grav: -0.005, ry: 0.6, rx: 1.3, py: 0, size: 0.18, death: 0.22, type: 11, color: null, blend: "screen" }
+    };
+    var pp = PRE[pStyle];
+    if (!pp) __mcpFail("INVALID_PARAMS", "style must be snow, dust, confetti, sparks or bokeh.");
+    var pCol = pp.color || pC.destaque;
+    __aeTrySet(pfx, ["Birth Rate"], pp.rate * (params.amount || 1), pWarn);
+    __aeTrySet(pfx, ["Longevity (sec)"], pp.life, pWarn);
+    __aeTrySet(pfx, ["Producer", "Position Y"], pp.py, pWarn);
+    __aeTrySet(pfx, ["Producer", "Radius X"], pp.rx, pWarn);
+    __aeTrySet(pfx, ["Producer", "Radius Y"], pp.ry, pWarn);
+    __aeTrySet(pfx, ["Producer", "Radius Z"], 1, pWarn);
+    __aeTrySet(pfx, ["Physics", "Velocity"], pp.vel, pWarn);
+    __aeTrySet(pfx, ["Physics", "Gravity"], pp.grav, pWarn);
+    __aeTrySet(pfx, ["Particle", "Particle Type"], pp.type, pWarn);
+    __aeTrySet(pfx, ["Particle", "Birth Size"], pp.size * (params.size || 1), pWarn);
+    __aeTrySet(pfx, ["Particle", "Death Size"], pp.death * (params.size || 1), pWarn);
+    __aeTrySet(pfx, ["Particle", "Birth Color"], pCol, pWarn);
+    __aeTrySet(pfx, ["Particle", "Death Color"], pStyle === "confetti" ? pC.superficie : pCol, pWarn);
+    __aeTrySet(pfx, ["Particle", "Max Opacity"], pStyle === "bokeh" ? 45 : 90, pWarn);
+    pSolid.blendingMode = pp.blend === "add" ? BlendingMode.ADD : (pp.blend === "screen" ? BlendingMode.SCREEN : BlendingMode.NORMAL);
+    if (pStyle === "bokeh" || pStyle === "dust") {
+      var pBlur = pSolid.property("ADBE Effect Parade").addProperty("ADBE Gaussian Blur 2");
+      try {
+        pBlur.property(1).setValue(pStyle === "bokeh" ? 18 : 2);
+      } catch (_eB) {}
+    }
+    // pre-roll: particles already on screen at frame 0
+    pSolid.startTime = -Math.min(4, pp.life);
+    pSolid.inPoint = 0;
+    pComp.openInViewer();
+    return { compName: pComp.name, layer: pSolid.name, style: pStyle, warnings: pWarn, mogrtFields: [] };
+  }
+
+  if (action === "ae.recipe.stopMotion") {
+    // Stop-motion feel on existing layers: holds frames (Posterize Time), "boils" the outline (Turbulent Displace with
+    // a stepped evolution) and jitters position/rotation a little on each held frame.
+    var smComp = __aeFindComp(params.compName, params.compIndex);
+    var smFps = Math.max(4, Math.min(24, params.frameRate || 12));
+    var smNames = params.layerNames || [];
+    var smDone = [];
+    for (var sl = 1; sl <= smComp.numLayers; sl++) {
+      var SL = smComp.layer(sl);
+      if (smNames.length) {
+        var want = false;
+        for (var sn = 0; sn < smNames.length; sn++) if (SL.name === smNames[sn]) want = true;
+        if (!want) continue;
+      } else if (SL.locked || !SL.enabled || SL.adjustmentLayer || (typeof CameraLayer !== "undefined" && SL instanceof CameraLayer) || (typeof LightLayer !== "undefined" && SL instanceof LightLayer)) continue;
+      var smFx = SL.property("ADBE Effect Parade");
+      if (params.boil !== false) {
+        var td = smFx.addProperty("ADBE Turbulent Displace");
+        try {
+          td.property(2).setValue(params.boilAmount || 3);
+          td.property(3).setValue(params.boilSize || 12);
+          td.property(5).expression = "posterizeTime(" + smFps + "); random(0, 360)";
+        } catch (_eTd) {}
+      }
+      var pt = smFx.addProperty("ADBE Posterize Time");
+      try {
+        pt.property(1).setValue(smFps);
+      } catch (_ePt) {}
+      if (params.jitter !== false) {
+        var jp = SL.property("ADBE Transform Group").property("ADBE Position");
+        if (!jp.expression) jp.expression = "posterizeTime(" + smFps + "); value + [random(-1,1),random(-1,1)]*" + (params.jitterPx || 2);
+        var jr = SL.property("ADBE Transform Group").property("ADBE Rotate Z");
+        if (!jr.expression) jr.expression = "posterizeTime(" + smFps + "); value + random(-1,1)*" + (params.jitterDeg || 0.6);
+      }
+      smDone.push(SL.name);
+    }
+    if (!smDone.length) __mcpFail("NOT_FOUND", "No layer to change (give layerNames, or unlock the layers).");
+    return { compName: smComp.name, frameRate: smFps, layers: smDone, note: "Raise jitterPx/boilAmount for a rougher hand-made look; frameRate 8 is choppier, 12 is classic." };
+  }
+
+  if (action === "ae.recipe.chart") {
+    // Animated chart: bars grow one after the other (bar), a line draws itself (line) or a ring fills by slice (donut).
+    var cW = params.width || 1920, cH = params.height || 1080, cDur = params.duration || 6, cFps = params.frameRate || 30;
+    var cU = Math.min(cW, cH) / 1080;
+    var cC = params.colors, cF = params.fonts;
+    var cComp = __aeRecipeComp(params.compName || ("Grafico " + params.type), cW, cH, cDur, cFps);
+    if (params.background !== false) {
+      var cBg = cComp.layers.addSolid(cC.fundo, "Fundo", cW, cH, 1, cDur);
+      cBg.locked = true;
+    }
+    var data = params.data || [];
+    var cMax = params.max;
+    var cols = params.seriesColors && params.seriesColors.length ? params.seriesColors : [cC.destaque];
+    var fmtE = "function f(v){var d=" + (params.decimals || 0) + "; var s=v.toFixed(d); return " + JSON.stringify(String(params.prefix || "")) + "+s.replace('.',',')+" + JSON.stringify(String(params.suffix || "")) + ";}\n";
+    var x0 = cW * 0.12, x1 = cW * 0.88, yTop = cH * 0.22, yBase = cH * 0.8;
+    if (params.title) {
+      var ct = __aeRecipeText(cComp, "Titulo", String(params.title), cF.titulo, Math.round(64 * cU), cC.texto, "left");
+      ct.layer.property("ADBE Transform Group").property("ADBE Position").setValue([x0, cH * 0.13]);
+      __aeRecipeKeys(ct.layer.property("ADBE Transform Group").property("ADBE Opacity"), [[0, 0], [0.4, 100]], 60);
+    }
+    var addLabel = function (name, text, x, y, size, color, just) {
+      var r = __aeRecipeText(cComp, name, text, cF.corpo, Math.round(size * cU), color, just || "center");
+      r.layer.property("ADBE Transform Group").property("ADBE Position").setValue([x, y]);
+      return r.layer;
+    };
+    if (params.type === "bar") {
+      var n = data.length, slot = (x1 - x0) / n, bw = slot * 0.62;
+      var base = __aeRecipeRect(cComp, "Linha de base", cC.textoSecundario, 100);
+      __aeRectProp(base, "ADBE Vector Rect Size").setValue([x1 - x0, Math.max(2, Math.round(3 * cU))]);
+      __aeRectProp(base, "ADBE Vector Rect Position").setValue([(x0 + x1) / 2, yBase]);
+      for (var bi = 0; bi < n; bi++) {
+        var bx = x0 + slot * (bi + 0.5);
+        var hFull = ((yBase - yTop) * data[bi].value) / cMax;
+        var t0 = 0.4 + bi * 0.18;
+        var bar = __aeRecipeRect(cComp, "Barra " + (bi + 1), cols[bi % cols.length], 100);
+        var grow = __aeRecipeSlider(bar, "Crescer");
+        __aeRecipeKeys(grow, [[t0, 0], [t0 + 0.8, 100]], 85);
+        __aeRectProp(bar, "ADBE Vector Rect Size").expression = "var k=effect(\"Crescer\")(1)/100; [" + bw.toFixed(1) + ", " + hFull.toFixed(1) + "*k]";
+        __aeRectProp(bar, "ADBE Vector Rect Position").expression = "var k=effect(\"Crescer\")(1)/100; [" + bx.toFixed(1) + ", " + yBase + "-" + hFull.toFixed(1) + "*k/2]";
+        addLabel("Rotulo " + (bi + 1), String(data[bi].label), bx, yBase + 46 * cU, 30, cC.textoSecundario);
+        var vl = addLabel("Valor " + (bi + 1), "0", bx, yBase - hFull - 18 * cU, 34, cC.texto);
+        vl.property("ADBE Text Properties").property("ADBE Text Document").expression = fmtE + "var k=thisComp.layer(\"Barra " + (bi + 1) + "\").effect(\"Crescer\")(1)/100; f(" + data[bi].value + "*k)";
+        vl.property("ADBE Transform Group").property("ADBE Position").expression = "var k=thisComp.layer(\"Barra " + (bi + 1) + "\").effect(\"Crescer\")(1)/100; [value[0], " + yBase + "-" + hFull.toFixed(1) + "*k-" + Math.round(18 * cU) + "]";
+      }
+    } else if (params.type === "line") {
+      var nl = data.length;
+      var line = cComp.layers.addShape();
+      line.name = "Linha";
+      var lg = line.property("ADBE Root Vectors Group").addProperty("ADBE Vector Group");
+      lg.name = "Linha";
+      var lv = lg.property("ADBE Vectors Group");
+      var lp = lv.addProperty("ADBE Vector Shape - Group");
+      lp.name = "Caminho";
+      var shp = new Shape();
+      var verts = [];
+      for (var li2 = 0; li2 < nl; li2++) verts.push([x0 + ((x1 - x0) * li2) / Math.max(1, nl - 1), yBase - ((yBase - yTop) * data[li2].value) / cMax]);
+      shp.vertices = verts;
+      shp.closed = false;
+      lp.property("ADBE Vector Shape").setValue(shp);
+      var lst = lv.addProperty("ADBE Vector Graphic - Stroke");
+      lst.property("ADBE Vector Stroke Color").setValue(cols[0]);
+      lst.property("ADBE Vector Stroke Width").setValue(Math.round(8 * cU));
+      try {
+        lst.property("ADBE Vector Stroke Line Cap").setValue(2);
+        lst.property("ADBE Vector Stroke Line Join").setValue(2);
+      } catch (_eLc) {}
+      var trim = lv.addProperty("ADBE Vector Filter - Trim");
+      trim.name = "Recortar";
+      __aeRecipeKeys(trim.property("ADBE Vector Trim End"), [[0.4, 0], [0.4 + 0.35 * nl, 100]], 70);
+      line.property("ADBE Transform Group").property("ADBE Anchor Point").setValue([0, 0]);
+      line.property("ADBE Transform Group").property("ADBE Position").setValue([0, 0]);
+      var lens = [0], tot = 0;
+      for (var lj = 1; lj < nl; lj++) {
+        tot += Math.sqrt(Math.pow(verts[lj][0] - verts[lj - 1][0], 2) + Math.pow(verts[lj][1] - verts[lj - 1][1], 2));
+        lens.push(tot);
+      }
+      for (var lk = 0; lk < nl; lk++) {
+        var frac = tot > 0 ? lens[lk] / tot : 0;
+        var dot = cComp.layers.addShape();
+        dot.name = "Ponto " + (lk + 1);
+        var dg = dot.property("ADBE Root Vectors Group").addProperty("ADBE Vector Group").property("ADBE Vectors Group");
+        dg.addProperty("ADBE Vector Shape - Ellipse").property("ADBE Vector Ellipse Size").setValue([Math.round(22 * cU), Math.round(22 * cU)]);
+        dg.addProperty("ADBE Vector Graphic - Fill").property("ADBE Vector Fill Color").setValue(cC.texto);
+        dot.property("ADBE Transform Group").property("ADBE Position").setValue(verts[lk]);
+        var show = "var e=thisComp.layer(\"Linha\").content(\"Linha\").content(\"Recortar\").end/100; ";
+        dot.property("ADBE Transform Group").property("ADBE Scale").expression = show + "var k=ease(e," + Math.max(0, frac - 0.01).toFixed(3) + "," + Math.min(1, frac + 0.03).toFixed(3) + ",0,100); [k,k]";
+        addLabel("Rotulo " + (lk + 1), String(data[lk].label), verts[lk][0], yBase + 46 * cU, 28, cC.textoSecundario);
+        var lv2 = addLabel("Valor " + (lk + 1), __aeFmtNum(data[lk].value), verts[lk][0], verts[lk][1] - 28 * cU, 30, cC.texto);
+        lv2.property("ADBE Transform Group").property("ADBE Opacity").expression = show + "ease(e," + Math.max(0, frac - 0.01).toFixed(3) + "," + Math.min(1, frac + 0.04).toFixed(3) + ",0,100)";
+      }
+    } else if (params.type === "donut") {
+      var sum = 0;
+      for (var di = 0; di < data.length; di++) sum += data[di].value;
+      var R = Math.min(cW, cH) * 0.26, cx = params.title ? cW * 0.38 : cW * 0.4, cy = cH * 0.55;
+      var acc = 0;
+      for (var dj = 0; dj < data.length; dj++) {
+        var ring = cComp.layers.addShape();
+        ring.name = "Fatia " + (dj + 1);
+        var rg = ring.property("ADBE Root Vectors Group").addProperty("ADBE Vector Group");
+        rg.name = "Fatia";
+        var rv = rg.property("ADBE Vectors Group");
+        rv.addProperty("ADBE Vector Shape - Ellipse").property("ADBE Vector Ellipse Size").setValue([R * 2, R * 2]);
+        var rs = rv.addProperty("ADBE Vector Graphic - Stroke");
+        rs.property("ADBE Vector Stroke Color").setValue(cols[dj % cols.length]);
+        rs.property("ADBE Vector Stroke Width").setValue(Math.round(R * 0.42));
+        var rt = rv.addProperty("ADBE Vector Filter - Trim");
+        var a0 = (acc / sum) * 100, a1 = ((acc + data[dj].value) / sum) * 100;
+        acc += data[dj].value;
+        rt.property("ADBE Vector Trim Start").setValue(a0);
+        var tEnd = 0.4 + 1.6 * (a1 / 100);
+        __aeRecipeKeys(rt.property("ADBE Vector Trim End"), [[0.4 + 1.6 * (a0 / 100), a0], [tEnd, a1]], 40);
+        ring.property("ADBE Transform Group").property("ADBE Position").setValue([cx, cy]);
+        var ly = cH * 0.32 + dj * 70 * cU;
+        var sw = __aeRecipeRect(cComp, "Cor " + (dj + 1), cols[dj % cols.length], 100);
+        __aeRectProp(sw, "ADBE Vector Rect Size").setValue([Math.round(28 * cU), Math.round(28 * cU)]);
+        __aeRectProp(sw, "ADBE Vector Rect Position").setValue([cW * 0.7, ly - 10 * cU]);
+        var lt = addLabel("Legenda " + (dj + 1), String(data[dj].label) + "  " + __aeFmtNum((data[dj].value / sum) * 100) + "%", cW * 0.7 + 34 * cU, ly, 32, cC.texto, "left");
+        __aeRecipeKeys(lt.property("ADBE Transform Group").property("ADBE Opacity"), [[tEnd - 0.2, 0], [tEnd + 0.1, 100]], 60);
+        __aeRecipeKeys(sw.property("ADBE Transform Group").property("ADBE Opacity"), [[tEnd - 0.2, 0], [tEnd + 0.1, 100]], 60);
+      }
+    } else {
+      __mcpFail("INVALID_PARAMS", "type must be bar, line or donut.");
+    }
+    cComp.openInViewer();
+    return { compName: cComp.name, width: cW, height: cH, duration: cDur, type: params.type, items: data.length, max: cMax, mogrtFields: params.title ? [{ layerName: "Titulo", name: "Titulo" }] : [] };
+  }
+
+  if (action === "ae.recipe.mapJourney") {
+    // Route on a map: a line draws itself through the stops, a dot rides the tip, each stop's name pops when reached.
+    var mW = params.width || 1920, mH = params.height || 1080, mDur = params.duration || 8, mFps = params.frameRate || 30;
+    var mU = Math.min(mW, mH) / 1080;
+    var mC = params.colors, mF = params.fonts;
+    var mComp = __aeRecipeComp(params.compName || "Rota no mapa", mW, mH, mDur, mFps);
+    if (params.mapPath) {
+      var mf = new File(params.mapPath);
+      if (!mf.exists) __mcpFail("FILE_NOT_FOUND", "Map image not found: " + params.mapPath);
+      var mItem = app.project.importFile(new ImportOptions(mf));
+      var mapL = mComp.layers.add(mItem);
+      mapL.name = "Mapa";
+      var cover = Math.max(mW / mItem.width, mH / mItem.height) * 100;
+      __aeRecipeKeys(mapL.property("ADBE Transform Group").property("ADBE Scale"), [[0, [cover, cover]], [mDur, [cover * 1.08, cover * 1.08]]], 33);
+    } else {
+      var mBg = mComp.layers.addSolid(mC.fundo, "Fundo", mW, mH, 1, mDur);
+      mBg.locked = true;
+    }
+    var stops = params.points || [];
+    if (stops.length < 2) __mcpFail("INVALID_PARAMS", "Give at least 2 points ({ x, y } in % of the frame, label optional).");
+    var mv = [];
+    for (var mi = 0; mi < stops.length; mi++) mv.push([(stops[mi].x * mW) / 100, (stops[mi].y * mH) / 100]);
+    var mLens = [0], mTot = 0;
+    for (var mj = 1; mj < mv.length; mj++) {
+      mTot += Math.sqrt(Math.pow(mv[mj][0] - mv[mj - 1][0], 2) + Math.pow(mv[mj][1] - mv[mj - 1][1], 2));
+      mLens.push(mTot);
+    }
+    var route = mComp.layers.addShape();
+    route.name = "Rota";
+    var rgp = route.property("ADBE Root Vectors Group").addProperty("ADBE Vector Group");
+    rgp.name = "Rota";
+    var rvs = rgp.property("ADBE Vectors Group");
+    var rpth = rvs.addProperty("ADBE Vector Shape - Group");
+    rpth.name = "Caminho";
+    var rsh = new Shape();
+    rsh.vertices = mv;
+    rsh.closed = false;
+    rpth.property("ADBE Vector Shape").setValue(rsh);
+    var rst = rvs.addProperty("ADBE Vector Graphic - Stroke");
+    rst.property("ADBE Vector Stroke Color").setValue(mC.destaque);
+    rst.property("ADBE Vector Stroke Width").setValue(Math.round((params.lineWidth || 8) * mU));
+    try {
+      rst.property("ADBE Vector Stroke Line Cap").setValue(2);
+      rst.property("ADBE Vector Stroke Line Join").setValue(2);
+      if (params.dashed !== false) {
+        var dsh = rst.property("ADBE Vector Stroke Dashes");
+        dsh.addProperty("ADBE Vector Stroke Dash 1").setValue(Math.round(22 * mU));
+        dsh.addProperty("ADBE Vector Stroke Gap 1").setValue(Math.round(16 * mU));
+      }
+    } catch (_eDs) {}
+    var rtr = rvs.addProperty("ADBE Vector Filter - Trim");
+    rtr.name = "Recortar";
+    var drawEnd = Math.max(1.5, mDur - 1.2);
+    __aeRecipeKeys(rtr.property("ADBE Vector Trim End"), [[0.5, 0], [drawEnd, 100]], 45);
+    route.property("ADBE Transform Group").property("ADBE Anchor Point").setValue([0, 0]);
+    route.property("ADBE Transform Group").property("ADBE Position").setValue([0, 0]);
+    // the dot follows the tip by arc length (same measure as Trim Paths)
+    var pts = [], cum = [];
+    for (var mk = 0; mk < mv.length; mk++) {
+      pts.push("[" + mv[mk][0].toFixed(1) + "," + mv[mk][1].toFixed(1) + "]");
+      cum.push(mLens[mk].toFixed(1));
+    }
+    var tipE = "var P=[" + pts.join(",") + "], C=[" + cum.join(",") + "], T=" + mTot.toFixed(1) + ";\n" +
+      "var e=thisComp.layer(\"Rota\").content(\"Rota\").content(\"Recortar\").end/100*T; var i=1; while(i<P.length-1 && C[i]<e) i++;\n" +
+      "var s=(C[i]-C[i-1])>0?(e-C[i-1])/(C[i]-C[i-1]):0; s=Math.max(0,Math.min(1,s)); P[i-1]+(P[i]-P[i-1])*s";
+    var mdot = __aeDotLayer(mComp, "Ponto", Math.round(30 * mU), mC.texto, mC.destaque, Math.round(6 * mU));
+    mdot.property("ADBE Transform Group").property("ADBE Position").expression = tipE;
+    for (var ml = 0; ml < stops.length; ml++) {
+      var fr = mTot > 0 ? mLens[ml] / mTot : 0;
+      var pin = __aeDotLayer(mComp, "Parada " + (ml + 1), Math.round(20 * mU), mC.destaque, mC.texto, Math.round(4 * mU));
+      pin.property("ADBE Transform Group").property("ADBE Position").setValue(mv[ml]);
+      var reach = "var e=thisComp.layer(\"Rota\").content(\"Rota\").content(\"Recortar\").end/100; ";
+      pin.property("ADBE Transform Group").property("ADBE Scale").expression = reach + "var k=ease(e," + Math.max(0, fr - 0.01).toFixed(3) + "," + Math.min(1, fr + 0.02).toFixed(3) + ",0,100); [k,k]";
+      if (stops[ml].label) {
+        var below = mv[ml][1] < mH * 0.2;
+        var lb = __aeRecipeText(mComp, "Nome " + (ml + 1), String(stops[ml].label), mF.rotulo, Math.round(38 * mU), mC.texto, "center");
+        lb.layer.property("ADBE Transform Group").property("ADBE Position").setValue([mv[ml][0], mv[ml][1] + (below ? 70 : -34) * mU]);
+        lb.layer.property("ADBE Transform Group").property("ADBE Opacity").expression = reach + "ease(e," + Math.max(0, fr - 0.005).toFixed(3) + "," + Math.min(1, fr + 0.04).toFixed(3) + ",0,100)";
+        var sh = lb.layer.property("ADBE Effect Parade").addProperty("ADBE Drop Shadow");
+        try {
+          sh.property(4).setValue(Math.round(4 * mU));
+          sh.property(5).setValue(Math.round(10 * mU));
+        } catch (_eSh) {}
+      }
+    }
+    mComp.openInViewer();
+    return { compName: mComp.name, width: mW, height: mH, duration: mDur, stops: stops.length, routePx: Math.round(mTot), mogrtFields: [] };
+  }
+
+  if (action === "ae.recipe.kenBurns") {
+    // Photo slideshow with slow zoom and drift (alternating in/out and direction) and soft cross-fades.
+    var bW = params.width || 1920, bH = params.height || 1080, bFps = params.frameRate || 30;
+    var each = params.secondsEach || 4, xf = Math.min(each / 2, params.crossfade === undefined ? 0.6 : params.crossfade);
+    var imgs = params.images || [];
+    if (!imgs.length) __mcpFail("INVALID_PARAMS", "Give images (absolute paths).");
+    var bDur = imgs.length * each - (imgs.length - 1) * xf;
+    var bComp = __aeRecipeComp(params.compName || "Ken Burns", bW, bH, bDur, bFps);
+    var zoom = params.zoom || 1.15;
+    var drift = (params.driftPct === undefined ? 3 : params.driftPct) / 100;
+    var placed = [];
+    var focusList = params.focus || [];
+    for (var bi2 = 0; bi2 < imgs.length; bi2++) {
+      var bf = new File(imgs[bi2]);
+      if (!bf.exists) __mcpFail("FILE_NOT_FOUND", "Image not found: " + imgs[bi2]);
+      var it2 = app.project.importFile(new ImportOptions(bf));
+      var tIn = bi2 * (each - xf), tOut = Math.min(bDur, tIn + each);
+      var tallB = it2.height / it2.width > bH / bW * 1.15;
+      var blurFill = tallB && params.fitTall !== "cover";
+      if (blurFill) {
+        // a vertical photo in a horizontal frame: whole photo in front, a blurred, darker copy fills the sides
+        var BG = bComp.layers.add(it2);
+        BG.name = "Foto " + (bi2 + 1) + " fundo";
+        BG.startTime = 0;
+        BG.inPoint = tIn;
+        BG.outPoint = tOut;
+        var cvB = Math.max(bW / it2.width, bH / it2.height) * 110;
+        BG.property("ADBE Transform Group").property("ADBE Scale").setValue([cvB, cvB]);
+        var gb = BG.property("ADBE Effect Parade").addProperty("ADBE Gaussian Blur 2");
+        // the blur is in comp px on a layer scaled to ~50 %: measured in the source photo's px it must be doubled
+        gb.property("ADBE Gaussian Blur 2-0001").setValue(Math.min(500, Math.round((Math.min(bW, bH) * 0.09 * 100) / cvB)));
+        try {
+          gb.property("ADBE Gaussian Blur 2-0003").setValue(1);
+        } catch (_eGb) {}
+        __aeRecipeKeys(BG.property("ADBE Transform Group").property("ADBE Opacity"), bi2 > 0 ? [[tIn, 0], [tIn + xf, 40]] : [[tIn, 40], [tOut, 40]], 50);
+      }
+      var L2 = bComp.layers.add(it2);
+      L2.name = "Foto " + (bi2 + 1);
+      L2.startTime = 0;
+      L2.inPoint = tIn;
+      L2.outPoint = tOut;
+      var iw = it2.width, ih = it2.height;
+      // A real photo is often a portrait in a landscape frame: centred, "cover" cuts the head off. The move is
+      // built around a focal point (given per photo, else the upper third of a photo taller than the frame, where
+      // faces are) and pans along the photo's long axis (tilt for a portrait).
+      var tall = ih / iw > bH / bW;
+      var fp = focusList[bi2] && typeof focusList[bi2].x === "number" ? focusList[bi2] : { x: 0.5, y: tall ? 0.32 : 0.5 };
+      if (blurFill && !(focusList[bi2] && typeof focusList[bi2].x === "number")) fp = { x: 0.5, y: 0.5 };
+      var fx = fp.x * iw, fy = fp.y * ih;
+      var cov = blurFill ? (bH / ih) * (1 + drift) : Math.max(bW / iw, bH / ih) * (1 + drift * 2);
+      var zin = bi2 % 2 === 0;
+      var s0 = zin ? cov : cov * zoom, s1 = zin ? cov * zoom : cov;
+      L2.property("ADBE Transform Group").property("ADBE Anchor Point").setValue([fx, fy]);
+      var dir = bi2 % 4 < 2 ? 1 : -1;
+      var placeAt = function (sc, sign) {
+        // focal point on the frame centre, shifted by the drift, then kept so the photo still covers the frame
+        var px = bW / 2 + (tall ? 0 : sign * dir * bW * drift), py = bH / 2 + (tall ? sign * dir * bH * drift : 0);
+        if (blurFill) return [bW / 2, bH / 2 + sign * dir * bH * drift * 0.5];
+        px = Math.max(bW - (iw - fx) * sc, Math.min(fx * sc, px));
+        py = Math.max(bH - (ih - fy) * sc, Math.min(fy * sc, py));
+        return [px, py];
+      };
+      __aeRecipeKeys(L2.property("ADBE Transform Group").property("ADBE Scale"), [[tIn, [s0 * 100, s0 * 100]], [tOut, [s1 * 100, s1 * 100]]], 33);
+      __aeRecipeKeys(L2.property("ADBE Transform Group").property("ADBE Position"), [[tIn, placeAt(s0, -1)], [tOut, placeAt(s1, 1)]], 33);
+      if (bi2 > 0) __aeRecipeKeys(L2.property("ADBE Transform Group").property("ADBE Opacity"), [[tIn, 0], [tIn + xf, 100]], 50);
+      placed.push({ layer: L2.name, from: Math.round(tIn * 100) / 100, to: Math.round(tOut * 100) / 100, focus: [Math.round(fp.x * 100) / 100, Math.round(fp.y * 100) / 100], move: blurFill ? "whole photo on a blurred fill" : (tall ? "tilt" : "pan") });
+    }
+    bComp.openInViewer();
+    return { compName: bComp.name, width: bW, height: bH, duration: Math.round(bDur * 100) / 100, photos: placed, mogrtFields: [] };
+  }
 
   if (action === "ae.recipe.lowerThird") {
     var w = params.width || 1920, h = params.height || 1080, dur = params.duration || 5, fps = params.frameRate || 30;
@@ -3485,6 +4953,45 @@ function __mcpDispatch(action, params, _options) {
       appPackage: Folder.appPackage ? Folder.appPackage.fsName : null,
       version: String(app.version)
     };
+  }
+
+  if (action === "ae.render.templates") {
+    // Template names exist only on a Render Queue item: add one, read, remove (17/12/2026: listing them used to
+    // leave the project with unsaved changes, and aerender refuses a dirty project). A project that was clean
+    // and saved before is saved again, so it ends clean.
+    var tplWasDirty = app.project.dirty;
+    var tplHadFile = !!app.project.file;
+    var tplComp = null;
+    var tplTemp = false;
+    for (var ti = 1; ti <= app.project.numItems; ti++) {
+      if (app.project.item(ti) instanceof CompItem) {
+        tplComp = app.project.item(ti);
+        break;
+      }
+    }
+    if (!tplComp) {
+      tplComp = app.project.items.addComp("__jr_templates__", 16, 16, 1, 1, 1);
+      tplTemp = true;
+    }
+    var tplItem = app.project.renderQueue.items.add(tplComp);
+    var keepName = function (n) {
+      return n && String(n).indexOf("_HIDDEN") !== 0;
+    };
+    var rsList = [];
+    var omList = [];
+    var rsAll = tplItem.templates;
+    for (var ri = 0; ri < rsAll.length; ri++) if (keepName(rsAll[ri])) rsList.push(String(rsAll[ri]));
+    var omAll = tplItem.outputModule(1).templates;
+    for (var oi = 0; oi < omAll.length; oi++) if (keepName(omAll[oi])) omList.push(String(omAll[oi]));
+    tplItem.remove();
+    if (tplTemp) tplComp.remove();
+    var tplResaved = false;
+    if (!tplWasDirty && tplHadFile && params.restoreClean !== false) {
+      if (typeof __mcpCloseUndoGroup === "function") __mcpCloseUndoGroup();
+      app.project.save();
+      tplResaved = true;
+    }
+    return { renderSettings: rsList, outputModules: omList, appVersion: app.version, resavedToStayClean: tplResaved, dirty: app.project.dirty };
   }
 
   if (action === "ae.render.queue") {

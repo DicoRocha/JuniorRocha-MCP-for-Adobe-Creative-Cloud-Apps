@@ -1,6 +1,12 @@
 ---
 name: motion-fundamentos
 description: Fluxo obrigatório e regras de ofício para qualquer animação no After Effects — salvar e inspecionar, representação mais simples, tempos em quadros, easing com significado, coreografia e stagger, tempo de leitura, conferência de quadros e entrega (render ou Dynamic Link). Use antes de animar qualquer coisa (título, logo, post animado, abertura, lower third).
+entrega: "Animação feita no fluxo seguro do After, com tempos e easing com sentido"
+pecas: "qualquer animação"
+fornecer: "obrigatório: a peça a animar"
+exemplos: "Anima esse layout | Deixa a animação mais fluida"
+vizinhas: "app-after-effects (ferramentas)"
+depois: "qa-revisao-video"
 ---
 
 # motion-fundamentos — como animar bem no AE

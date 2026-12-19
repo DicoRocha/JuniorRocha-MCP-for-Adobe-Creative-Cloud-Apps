@@ -1,6 +1,12 @@
 ---
 name: prompt-diagnostico
 description: Diagnosticar resultado ruim de IA de imagem ou vídeo — sintoma → causa provável → para qual estágio voltar — em vez de re-rolar o mesmo prompt. Use após duas ou três gerações falhas ou quando um detalhe some, o rosto muda ou o cenário derrete.
+entrega: "Causa provável de uma geração ruim e o estágio para onde voltar"
+pecas: "diagnóstico de IA"
+fornecer: "obrigatório: as gerações que falharam e o prompt"
+exemplos: "A IA sempre muda o rosto | Por que o vídeo fica deformado?"
+vizinhas: "prompt-imagem; prompt-video"
+depois: "prompt-imagem"
 ---
 
 # prompt-diagnostico — voltar um estágio custa menos

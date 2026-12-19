@@ -14,6 +14,11 @@
  *       1-server/        server/ (the .mcpb contents, unpacked) + INSTALL-CHATGPT.bat / .command / install-chatgpt.mjs
  *       2-plugins/, 3-bridges-kit/   as above
  *
+ * Each zip is also written under a name without the version (JuniorRocha-MCP-claude.zip,
+ * JuniorRocha-MCP-chatgpt.zip). Upload those to every release too: GitHub then serves the newest one at a URL
+ * that never changes, .../releases/latest/download/JuniorRocha-MCP-claude.zip, which is what the README and
+ * AI assistants use, so nobody installs an old version from a cached release page or a remembered file name.
+ *
  * Run after package-plugins and package-mcpb (SETUP does): npm run package-complete
  */
 import * as fs from "node:fs";
@@ -33,7 +38,15 @@ function findOne(releaseDir: string, pattern: RegExp, what: string): string {
 
 const crlf = (s: string) => Buffer.from(s.replace(/\r?\n/g, "\r\n"), "utf8");
 
-export function buildDownloads(opts: { repoRoot: string; releaseDir: string; version: string }): { claude: string; chatgpt: string } {
+/** Version-less names, served by GitHub at /releases/latest/download/<name>. */
+export const LATEST_ASSET_NAMES = { claude: "JuniorRocha-MCP-claude.zip", chatgpt: "JuniorRocha-MCP-chatgpt.zip" } as const;
+
+export function buildDownloads(opts: { repoRoot: string; releaseDir: string; version: string }): {
+  claude: string;
+  chatgpt: string;
+  claudeLatest: string;
+  chatgptLatest: string;
+} {
   const { repoRoot, releaseDir, version } = opts;
   const esc = version.replace(/\./g, "\\.");
   const server = findOne(releaseDir, new RegExp(`^jr-adb-mcp-bridge-${esc}\\.mcpb$`), `server package (.mcpb ${version})`);
@@ -85,7 +98,11 @@ export function buildDownloads(opts: { repoRoot: string; releaseDir: string; ver
   }
   writeZip(claude, claudeEntries);
   writeZip(chatgpt, gptEntries);
-  return { claude, chatgpt };
+  const claudeLatest = path.join(releaseDir, LATEST_ASSET_NAMES.claude);
+  const chatgptLatest = path.join(releaseDir, LATEST_ASSET_NAMES.chatgpt);
+  fs.copyFileSync(claude, claudeLatest);
+  fs.copyFileSync(chatgpt, chatgptLatest);
+  return { claude, chatgpt, claudeLatest, chatgptLatest };
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
@@ -94,4 +111,5 @@ if (isMain) {
   const version = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8")).version as string;
   const out = buildDownloads({ repoRoot, releaseDir: path.join(repoRoot, "release", version), version });
   for (const f of [out.claude, out.chatgpt]) console.log(`=== Download === ${path.basename(f)} (${fs.statSync(f).size} bytes) -> ${f}`);
+  for (const f of [out.claudeLatest, out.chatgptLatest]) console.log(`=== Download (upload to the release too, fixed latest URL) === ${path.basename(f)} -> ${f}`);
 }

@@ -6,7 +6,7 @@ Finding photos, develop settings, presets, snapshots, collections and export.
 
 | Tool | What it does |
 |---|---|
-| [`lr_apply_look`](#lr_apply_look) | Apply a reference look (same as ps_recipe_look and pr_color): esportivo-dramatico, pb-papel-antigo, pb-vintage. |
+| [`lr_apply_look`](#lr_apply_look) | Apply a look to photos in Lightroom Classic. |
 | [`lr_read_legacy_preset`](#lr_read_legacy_preset) | Read an old Lightroom / Camera Raw preset (.xmp, .lrtemplate) and turn it into current Develop settings: process 2010 keys (Exposure+Brightness, Contrast, Recovery, Fill Light,… |
 | [`lr_get_catalog_info`](#lr_get_catalog_info) | Lightroom Classic: catalog path, number of photos, current module, active sources (folders/collections) and the selected photos. |
 | [`lr_find_photos`](#lr_find_photos) | Find photos in the Lightroom Classic catalog: from the selection, a folder, a collection or the whole catalog, filtered by file name, keyword, minimum rating, flag and colour… |
@@ -34,12 +34,14 @@ Finding photos, develop settings, presets, snapshots, collections and export.
 
 ## `lr_apply_look`
 
-Apply a reference look (same as ps_recipe_look and pr_color): esportivo-dramatico, pb-papel-antigo, pb-vintage. Strength controls scaled by intensity (default 0.7); a snapshot is made on the photos first. Apply after the technical and tonal correction (foto-revelacao), then measure.
+Apply a look to photos in Lightroom Classic. One of: look = a reference look (same as ps_recipe_look and pr_color): esportivo-dramatico, pb-papel-antigo, pb-vintage; estilo = the look of a style family (skills/_shared/estilos.json), so the photo matches the poster and video of the same family: editorial, minimalista, brutalista, neobrutalismo, glassmorphism, claymorphism, retro, vintage, luxo, doodle, pontilhado, hud, elegante, suico, revista-mono, editorial-quente, laranja-direto, organico, neon-noturno, corporativo; produto = a development preset for a product photo mode (tone and detail only, the product colour is never changed): fundo-branco, joia-metal, vidro-cosmetico, roupa-tecido, alimento, eletronico. Strength controls scaled by intensity (default 0.7 for look, 1 for estilo and produto); a snapshot is made on the photos first. Apply after the technical and tonal correction (foto-revelacao), then measure.
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
-| `look` | `esportivo-dramatico` · `pb-papel-antigo` · `pb-vintage` | yes |  |
-| `intensity` | number |  |  Default: `0.7`. |
+| `look` | `esportivo-dramatico` · `pb-papel-antigo` · `pb-vintage` |  |  |
+| `estilo` | `editorial` · `minimalista` · `brutalista` · `neobrutalismo` · `glassmorphism` · `claymorphism` · `retro` · `vintage` · `luxo` · `doodle` · `pontilhado` · `hud` · `elegante` · `suico` · `revista-mono` · `editorial-quente` · `laranja-direto` · `organico` · `neon-noturno` · `corporativo` |  |  |
+| `produto` | `fundo-branco` · `joia-metal` · `vidro-cosmetico` · `roupa-tecido` · `alimento` · `eletronico` |  |  |
+| `intensity` | number |  |  |
 | `snapshotName` | string |  |  |
 | `ids` | integer[] |  | Photo ids (localIdentifier) from lr_find_photos. |
 | `useSelection` | boolean |  | Use the photos selected in Lightroom when no ids are given. Default: `true`. |

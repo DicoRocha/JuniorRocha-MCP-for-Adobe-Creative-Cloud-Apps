@@ -50,7 +50,7 @@ export function registerTemplatesTool(server: McpServer, router: BridgeRouter, e
       "Effects .mogrt (lower third, title card, counter) plus the .aep. Writes manifest.json and LEIA-ME.md. Each app " +
       "is optional and reported on its own; the apps must be open. Slow (minutes): run it from jradb_code with background.",
     {
-      kitPath: z.string().optional(),
+      kitPath: z.string().optional().describe("00_briefing/kit-de-marca.json, or 'estilo:<id>' for a style family of skills/_shared/estilos.json."),
       colors: z
         .object({ fundo: z.string(), superficie: z.string(), texto: z.string(), textoSecundario: z.string(), destaque: z.string() })
         .partial()

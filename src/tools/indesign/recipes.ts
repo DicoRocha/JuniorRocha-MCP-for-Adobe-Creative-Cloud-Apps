@@ -11,7 +11,9 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { BridgeRouter } from "../../core/bridge-router.js";
 import { formatErrorResponse } from "../../core/image-helper.js";
 import { auditInDesign, summarize, type IdAuditData } from "../../core/audit.js";
-import { printPalette, resolveKit } from "../../core/brand-kit.js";
+import { hexToCmyk, hexToRgb, printPalette, resolveKit } from "../../core/brand-kit.js";
+import { contrastRatio as contrast } from "../../core/formats.js";
+import { topicOnlyTitles } from "../../core/slide-titles.js";
 import { loadRecords } from "../../core/records.js";
 import { withTrail } from "../../core/recipe-trail.js";
 
@@ -47,7 +49,7 @@ export function formatPrice(v: unknown, locale = "pt-BR", currency = "BRL"): str
 }
 
 const KitShape = {
-  kitPath: z.string().optional().describe("00_briefing/kit-de-marca.json (cores por uso, cmyk oficial, tipos titulo/corpo/rotulo)."),
+  kitPath: z.string().optional().describe("00_briefing/kit-de-marca.json (cores por uso, cmyk oficial, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico)."),
   colors: z
     .object({ fundo: z.string(), superficie: z.string(), texto: z.string(), textoSecundario: z.string(), destaque: z.string() })
     .partial()
@@ -347,6 +349,164 @@ export function registerInDesignRecipes(server: McpServer, router: BridgeRouter)
           },
           Math.min(1800000, 180000 + sections * 4000)
         );
+      } catch (err) {
+        return formatErrorResponse(err);
+      }
+    }
+  );
+
+  server.tool(
+    "id_recipe_brand_guidelines",
+    "Recipe: a brand guidelines document (manual de marca) in a NEW InDesign document, 5 pages, from the brand kit " +
+      "(kitPath, or estilo:<id>): cover in the brand colour with the logo; colours with a chip, use, HEX, RGB and CMYK " +
+      "(official CMYK from the kit, or marked as an automatic conversion) and the contrast of the text pairs; typography " +
+      "(specimen, character set and use of the title, body and label fonts, plus a hierarchy sample whose heading states " +
+      "the conclusion); logo on light and dark backgrounds with its clear space and minimum size; and what not to do " +
+      "(stretched, rotated, low contrast, effects). Without logoPath the brand name stands in. Named styles 'MM ...'. " +
+      "Pair it with ai_extract_tokens / ai_style_guide when the brand lives in Illustrator. Audited, preview, optional .indd and PDF.",
+    {
+      ...KitShape,
+      brandName: z.string(),
+      tagline: z.string().optional(),
+      version: z.string().optional().describe("e.g. 'Versão 1.0 · dezembro 2026'."),
+      logoPath: z.string().optional().describe("Logo for light backgrounds (.ai, .pdf, .svg, .png)."),
+      logoDarkPath: z.string().optional().describe("Logo version for dark backgrounds (default: logoPath)."),
+      clearSpace: z.number().min(0.05).max(1).optional().describe("Clear space around the logo as a share of its height (default 0.25)."),
+      minLogoMm: z.number().positive().optional().describe("Minimum printed width in mm (default 20)."),
+      minLogoPx: z.number().int().positive().optional().describe("Minimum screen width in px (default 120)."),
+      colorUses: z
+        .object({ fundo: z.string(), superficie: z.string(), texto: z.string(), textoSecundario: z.string(), destaque: z.string() })
+        .partial()
+        .optional()
+        .describe("How each colour is used, one line each (defaults describe the role).")
+    },
+    async (params) => {
+      try {
+        const kit = resolveKit({ kitPath: params.kitPath, colors: params.colors, fonts: params.fonts });
+        const labels: Record<string, [string, string]> = {
+          fundo: ["Fundo", "Fundo das peças e faixas"],
+          superficie: ["Superfície", "Cartões e áreas de apoio"],
+          texto: ["Texto", "Títulos e texto corrido"],
+          textoSecundario: ["Texto secundário", "Legendas e dados"],
+          destaque: ["Destaque", "Chamadas, botões e preços, com moderação"]
+        };
+        const seen = new Set<string>();
+        const brandColors = (Object.keys(labels) as Array<keyof typeof kit.colors>)
+          .filter((role) => {
+            const hex = kit.colors[role];
+            if (seen.has(hex)) return false;
+            seen.add(hex);
+            return true;
+          })
+          .map((role) => {
+            const hex = kit.colors[role];
+            const official = kit.cmyk?.[role];
+            return {
+              role,
+              label: labels[role][0],
+              use: params.colorUses?.[role] ?? labels[role][1],
+              hex,
+              rgb: hexToRgb(hex),
+              cmyk: official ?? hexToCmyk(hex),
+              official: Boolean(official)
+            };
+          });
+        const c = kit.colors;
+        const pair = (a: string, b: string, label: string) => {
+          const r = contrast(hexToRgb(a), hexToRgb(b));
+          return `${label} ${r.toFixed(1)}:1${r >= 4.5 ? "" : r >= 3 ? " (só títulos grandes)" : " (evitar)"}`;
+        };
+        const contrastNotes = [
+          pair(c.texto, c.fundo, "texto sobre fundo"),
+          pair(c.textoSecundario, c.fundo, "texto secundário sobre fundo"),
+          pair(c.destaque, c.fundo, "destaque sobre fundo"),
+          pair(c.texto, "#FFFFFF", "texto sobre papel")
+        ];
+        const p = { ...params, theme: params.theme ?? "papel", size: params.size ?? "A4", orientation: params.orientation ?? "paisagem" } as KitParams;
+        return await runIdRecipe(
+          router,
+          "id.recipe.brand",
+          p,
+          {
+            pages: 5,
+            brandName: params.brandName,
+            tagline: params.tagline,
+            version: params.version,
+            logoPath: params.logoPath,
+            logoDarkPath: params.logoDarkPath,
+            clearSpace: params.clearSpace,
+            minLogoMm: params.minLogoMm,
+            minLogoPx: params.minLogoPx,
+            brandColors,
+            contrastNotes,
+            coverIsAccent: contrast(hexToRgb(c.fundo), [255, 255, 255]) < 1.5
+          },
+          300000
+        );
+      } catch (err) {
+        return formatErrorResponse(err);
+      }
+    }
+  );
+
+  server.tool(
+    "id_recipe_presentation",
+    "Recipe: a presentation in a NEW InDesign document, one slide per page (16:9, 1920x1080 px), in one of two layout " +
+      "families: suico (flush-left grid, accent rule above the title, huge numbers; default kit estilo:suico) or revista " +
+      "(editorial: serif headline, kicker, half-page pictures, text on a band over photos; default kit estilo:editorial). " +
+      "Slide types: capa, secao, afirmacao, dados (up to 3 big numbers + source), lista (up to 5 items), imagem, citacao, " +
+      "fim. Titles of content slides should state the conclusion ('As vendas cresceram 18%'), not the topic ('Resultados'): " +
+      "topic-only titles come back in titleWarnings. Named styles 'AP ...', RGB, preview of slide 1, optional .indd and PDF.",
+    {
+      ...KitShape,
+      layout: z.enum(["suico", "revista"]).default("suico"),
+      slides: z
+        .array(
+          z.object({
+            type: z.enum(["capa", "secao", "afirmacao", "dados", "lista", "imagem", "citacao", "fim"]).default("afirmacao"),
+            title: z.string().optional(),
+            kicker: z.string().optional(),
+            text: z.string().optional().describe("Subtitle, supporting line, or the author of a citacao."),
+            number: z.string().optional().describe("secao: the big number (default: slide index)."),
+            items: z.array(z.string()).optional(),
+            stats: z.array(z.object({ value: z.string(), label: z.string().optional() })).optional(),
+            source: z.string().optional(),
+            imagePath: z.string().optional().describe("A real photo, at least 1920 px wide.")
+          })
+        )
+        .min(1)
+        .max(80),
+      folios: z.boolean().optional().describe("Slide numbers (default true).")
+    },
+    async (params) => {
+      try {
+        const kitPath = params.kitPath ?? (params.layout === "revista" ? "estilo:editorial" : "estilo:suico");
+        const p = {
+          ...params,
+          kitPath,
+          theme: params.theme ?? "papel",
+          colorSpace: params.colorSpace ?? "rgb",
+          width: params.width ?? 677.333,
+          height: params.height ?? 381,
+          bleed: params.bleed ?? 0,
+          margin: params.margin ?? 381 * 0.07
+        } as KitParams;
+        const titleWarnings = topicOnlyTitles(params.slides).map(
+          (t) => `slide ${t.slide}: "${t.title}" diz só o assunto; escreva a conclusão (ex.: "As vendas cresceram 18% no trimestre")`
+        );
+        const res = await runIdRecipe(
+          router,
+          "id.recipe.presentation",
+          p,
+          { pages: params.slides.length, layout: params.layout, slides: params.slides, folios: params.folios },
+          Math.min(1800000, 120000 + params.slides.length * 8000)
+        );
+        if (titleWarnings.length && res.content[0]?.type === "text") {
+          const summary = JSON.parse(res.content[0].text) as Record<string, unknown>;
+          summary.titleWarnings = titleWarnings;
+          res.content[0] = { type: "text", text: JSON.stringify(summary, null, 2) };
+        }
+        return res;
       } catch (err) {
         return formatErrorResponse(err);
       }

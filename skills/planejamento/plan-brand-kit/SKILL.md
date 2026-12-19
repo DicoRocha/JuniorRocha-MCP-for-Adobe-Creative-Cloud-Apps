@@ -1,6 +1,12 @@
 ---
 name: plan-brand-kit
 description: Ler ou montar o kit de marca do cliente (cores HEX/RGB/CMYK/Pantone, fontes por função, versões do logo, área de respiro, tom) num kit-de-marca.json e criar as amostras e estilos nos apps (Photoshop, Illustrator, InDesign). Use no início de qualquer trabalho de cliente, ou quando o pedido falar em "cores da marca", "manual" ou "identidade".
+entrega: "Kit de marca em kit-de-marca.json e amostras criadas nos apps"
+pecas: "kit de marca"
+fornecer: "obrigatório: logo, cores e fontes; opcional: manual da marca"
+exemplos: "Monta o kit de marca do cliente | Cria as amostras da marca no Illustrator"
+vizinhas: "craft-marca (aplicar o logo)"
+depois: "craft-marca; vetor-pacote-de-marca"
 ---
 
 # plan-brand-kit — fonte única de marca
@@ -37,6 +43,14 @@ Esquema do arquivo: `skills/_shared/kit-de-marca.schema.json`. Base: `docs/conhe
 
 ## 3. Kit proposto (sem manual)
 
+- **Comece por uma família de estilo** de `skills/_shared/estilos.json` (20 famílias genéricas: editorial, minimalista,
+  brutalista, neobrutalismo, glassmorphism, claymorphism, retro, vintage, luxo, doodle, pontilhado, hud, elegante,
+  suico, revista-mono, editorial-quente, laranja-direto, organico, neon-noturno, corporativo). Cada uma traz as cinco
+  cores por uso (contraste já conferido), fontes do Windows por função, margens, forma, motion e look de foto.
+  `jradb_find_skills` sugere famílias pelo pedido (campo `styles`).
+- Grave `"estilo": "<id>"` no kit: o que faltar no kit vem da família, e as cores e fontes do kit vencem.
+  Sem kit nenhum, as receitas aceitam `kitPath: "estilo:<id>"` direto.
+- Nenhuma família imita marca real; não crie uma que imite.
 - Neutros: fundo, superfície, texto, texto secundário (ver `craft-cor`).
 - **Uma** cor de destaque; 5–8 cores no total.
 - 2 famílias: uma com personalidade (título) + uma neutra (corpo) (ver `craft-tipografia`).

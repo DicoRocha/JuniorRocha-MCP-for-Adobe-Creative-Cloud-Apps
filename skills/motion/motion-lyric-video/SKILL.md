@@ -1,6 +1,12 @@
 ---
 name: motion-lyric-video
 description: Lyric video e tipografia cinética sincronizada à batida no After Effects (9:16 ou outro formato) — cada palavra cai no tempo, cada linha tem a sua gramática tipográfica e a câmera 3D viaja o tempo todo. Traz o processo com portões (letra conferida, storyboard aprovado, medição da câmera, congelamento), o cardápio de tratamentos, as regras de câmera, a expressão de "pop" e os números de revisão. Use para lyric video, texto no ritmo da música, abertura tipográfica com trilha ou vídeo de frase com batida.
+entrega: "Lyric video com palavras na batida e câmera 3D em movimento"
+pecas: "lyric video, tipografia na música"
+fornecer: "obrigatório: música e letra com tempos"
+exemplos: "Faz um lyric video dessa música | Anima a letra no ritmo"
+vizinhas: "motion-tipografia-cinetica (frase animada sem música)"
+depois: "qa-revisao-video"
 ---
 
 # motion-lyric-video — a letra no tempo, a câmera em viagem
@@ -35,7 +41,8 @@ pelo assistente e importado. Blender entra quando estiver disponível; **no prim
 | Partículas, estilhaço, formas quicando | After | CC Particle World, Shatter, formas extrudadas com física em expressão |
 | Brilho, aberração cromática, grão, vinheta, glitch, flash | After | efeitos em camada de ajuste |
 | Ordem do traço para manuscrito (linha central da letra) | fora (ou Illustrator) | tentar Image Trace em modo traço no Illustrator; se a ordem não servir, o assistente calcula a linha central e entrega o caminho; no After: Trim Paths como máscara do texto e câmera seguindo a ponta |
-| Esfera, toro, gema (o que não se extruda) | fora, depois Blender | modelo GLB gerado pelo assistente e importado como camada 3D |
+| Esfera, toro, cubo, cone, cilindro, plano | After | malha paramétrica nativa no renderizador Advanced 3D: `ae_scene_3d` com `operation: "mesh"` (`meshType` esfera/toro/cubo/cone/cilindro/plano, `dimensions`, `bevel`, `material.preset` metal/plastico/vidro-fosco/ceramica/borracha/fosco). Ver `motion-3d-produto` |
+| Gema, forma orgânica (o que não é primitiva) | fora, depois After | modelo GLB (gerado com aprovação de custo, ou do cliente), conferido com `ae_inspect_model` e importado com `ae_scene_3d` setup (`modelPath`) |
 | Imagens e clipes de IA | fora | só com aprovação de custo; nunca com texto dentro |
 | Posição de cada palavra na tela no seu tempo, câmera parada | After | script lê a posição projetada e a velocidade da câmera; `ae_audit_motion`, `ae_contact_sheet` |
 | Nitidez do quadro de aterrissagem, quadro de flash, quadros sem movimento, pico de áudio, conferência do arquivo final | fora | medidas sobre os quadros e o arquivo renderizados |

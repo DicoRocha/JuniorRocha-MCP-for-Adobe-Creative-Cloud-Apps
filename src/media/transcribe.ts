@@ -186,8 +186,9 @@ export function loadSherpa(): SherpaModule {
   } catch (e) {
     throw new MediaToolError(
       "TRANSCRIBER_NOT_INSTALLED",
-      "The speech engine (sherpa-onnx-node) is not installed. Run npm install in the MCP folder " +
-        `(SETUP.bat does it) and restart the server. (${e instanceof Error ? e.message : String(e)})`
+      "The speech engine (sherpa-onnx-node) is not installed. Claude Desktop extension: reinstall a .mcpb built by " +
+        "SETUP.bat from 1.18 on (it carries the engine). From the source folder: run npm install there (SETUP.bat does it) " +
+        `and restart the server. Meanwhile pr_native_transcript transcribes in Premiere. (${e instanceof Error ? e.message : String(e)})`
     );
   }
 }

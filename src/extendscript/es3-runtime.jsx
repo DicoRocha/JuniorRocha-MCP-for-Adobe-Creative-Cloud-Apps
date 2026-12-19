@@ -247,9 +247,12 @@ function __mcpExecuteWithUndo(appId, undoName, fn) {
   __mcpUndoState.open = false;
   var startTime = new Date().getTime();
   var label = undoName || "MCP Action";
+  // History commands (adobe.history) must reach the app's own undo stack: no undo group around them,
+  // no InDesign doScript step, or Undo would only undo the empty step this wrapper opened.
+  var noUndoWrap = label === "__mcp_no_undo__";
 
   try {
-    if (appId === "after-effects" && typeof app !== "undefined" && app && typeof app.beginUndoGroup === "function") {
+    if (!noUndoWrap && appId === "after-effects" && typeof app !== "undefined" && app && typeof app.beginUndoGroup === "function") {
       app.beginUndoGroup(label);
       undoOpened = true;
       __mcpUndoState.open = true;
@@ -268,7 +271,7 @@ function __mcpExecuteWithUndo(appId, undoName, fn) {
     }
 
     var resultData;
-    if (appId === "indesign" && typeof app !== "undefined" && app && typeof app.doScript === "function" && app.documents.length > 0) {
+    if (!noUndoWrap && appId === "indesign" && typeof app !== "undefined" && app && typeof app.doScript === "function" && app.documents.length > 0) {
       // InDesign: the whole command becomes ONE undo step (Edit > Undo "<label>").
       var box = { value: null, error: null };
       app.doScript(function () {
@@ -618,13 +621,20 @@ var __MCP_DOC_FREE = {
   "ps.action.list": true,
   "ps.template.socialPost": true,
   "ps.recipe.carouselSetup": true,
+  "ps.layout.build": true,
+  "ps.imageStack": true,
+  "ps.recipe.batchWatermark": true,
+  "ps.recipe.batchMockup": true,
+  "ps.recipe.parallaxPlanes": true,
   "ai.doc.getInfo": true,
   "ai.template.brand": true,
   "ai.recipe.carouselArtboards": true,
   "id.doc.getInfo": true,
   "id.recipe.flyer": true,
   "id.recipe.catalog": true,
-  "id.recipe.manual": true
+  "id.recipe.manual": true,
+  "id.recipe.brand": true,
+  "id.recipe.presentation": true
 };
 
 function __mcpDocKey(d) {
@@ -677,7 +687,8 @@ function __mcpFindDocument(name) {
 function __mcpNeedsDocument(action, params) {
   if (__MCP_DOC_FREE[action] === true) return false;
   // recipes that open their source file themselves (filePath) work on that file, not on an open document
-  if (params && params.filePath && /^ps\.recipe\.(removeBackground|popOut|productShot)$/.test(action)) return false;
+  if (params && params.filePath && /^ps\.recipe\.(removeBackground|popOut|productShot|sticker|idPhoto)$/.test(action)) return false;
+  if (params && params.filePath && action === "id.analyzeReference") return false;
   var op = params && params.operation;
   if ((action === "ai.doc.manage" || action === "id.doc.manage") && (!op || op === "create" || op === "open")) return false;
   if (/\.batch$/.test(action) && params && params.operations instanceof Array && params.operations.length) {

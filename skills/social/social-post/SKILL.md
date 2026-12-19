@@ -1,6 +1,12 @@
 ---
 name: social-post
 description: Produzir post estático para Instagram, Facebook, LinkedIn ou anúncio simples no Photoshop — do briefing ao PSD em camadas e PNG/JPG, com foto tratada, título, CTA e marca, em um ou vários formatos (3:4 1080×1440 por padrão, 4:5, 1:1, 9:16). Use para qualquer peça estática de rede social.
+entrega: "Post estático em camadas e exportado, em um ou vários formatos"
+pecas: "post"
+fornecer: "obrigatório: texto e imagem; opcional: kit de marca"
+exemplos: "Faz um post para o Instagram | Cria o post da promoção"
+vizinhas: "ads-estatico (anúncio); social-carrossel (vários slides)"
+depois: "design-adaptacao-formatos; motion-post-animado"
 ---
 
 # social-post — post estático no Photoshop

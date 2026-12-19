@@ -1,6 +1,12 @@
 ---
 name: craft-cor
 description: Montar e aplicar paleta em qualquer peça — neutros, uma cor de destaque, proporção 60-30-10, harmonias, contraste mínimo de texto, e diferenças de tela (RGB) e impresso (CMYK, preto K100, carga de tinta), com o formato de cor que cada app espera. Use ao definir cores de uma peça ou série, ou quando o texto não lê sobre o fundo.
+entrega: "Paleta montada e aplicada, com contraste e diferenças de tela e impresso"
+pecas: "paleta, qualquer peça"
+fornecer: "obrigatório: a peça ou a marca; opcional: cor de destaque"
+exemplos: "Monta uma paleta para essa campanha | Essas cores funcionam no impresso?"
+vizinhas: "plan-brand-kit (cores da marca)"
+depois: "craft-acessibilidade"
 ---
 
 # craft-cor — paleta, contraste e meio

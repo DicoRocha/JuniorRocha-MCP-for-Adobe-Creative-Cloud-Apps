@@ -1,7 +1,9 @@
+import { setMogrtSliderRanges } from "../../core/mogrt-zip.js";
 import { watchRender } from "../../media/render-watch.js";
 import { aerenderPath, buildAerenderArgs, chooseRenderEngine, runAerender } from "../../media/aerender.js";
-import { startJob } from "../../media/jobs.js";
+import { startJob, setJobPid } from "../../media/jobs.js";
 import { z } from "zod";
+import { niceMax } from "../illustrator/brand.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { BridgeRouter } from "../../core/bridge-router.js";
 import {
@@ -19,6 +21,7 @@ import { FORMATS } from "../../core/formats.js";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { usageDir } from "../../core/usage-log.js";
 
 const NormalizedColorSchema = z
   .array(z.number().min(0).max(1))
@@ -65,6 +68,9 @@ const BlendModeSchema = z.enum([
   "exclusion", "subtract", "divide", "hue", "saturation", "color", "luminosity"
 ]);
 
+/** ae_manage_project operations run as a scheduled task in After Effects (see CommandOptions.scheduled). */
+export const AE_SCHEDULED_OPERATIONS = new Set(["open", "save", "import", "new"]);
+
 export function registerAfterEffectsTools(server: McpServer, router: BridgeRouter): void {
   server.tool(
     "ae_get_project_info",
@@ -101,13 +107,57 @@ export function registerAfterEffectsTools(server: McpServer, router: BridgeRoute
       discardChanges: z
         .boolean()
         .optional()
-        .describe("new/open: close the current project without saving when it has unsaved changes (otherwise PROJECT_DIRTY).")
+        .describe("new/open: close the current project without saving when it has unsaved changes (otherwise PROJECT_DIRTY)."),
+      timeoutSeconds: z
+        .number()
+        .int()
+        .min(10)
+        .max(3600)
+        .optional()
+        .describe("open/save/import: how long to wait for After Effects (default 70 s; use jradb_code background for more than ~70 s).")
     },
-    async (params) => {
+    async ({ timeoutSeconds, ...params }) => {
       try {
+        // open/save/import/new run as a scheduled task inside After Effects (17/12/2026): called straight from the
+        // panel they open a native progress bar and the answer was lost; scheduled they always finished.
+        const scheduled = AE_SCHEDULED_OPERATIONS.has(params.operation);
         const res = await router.dispatch("after-effects", "ae.project.manage", params, {
-          undoGroup: `MCP: AE Project ${params.operation}`
+          undoGroup: `MCP: AE Project ${params.operation}`,
+          ...(scheduled ? { scheduled: true } : {}),
+          ...(timeoutSeconds ? { timeoutMs: timeoutSeconds * 1000 } : {})
         });
+        return formatSuccessResponse(res.data);
+      } catch (err) {
+        return formatErrorResponse(err);
+      }
+    }
+  );
+
+  server.tool(
+    "ae_run_script_file",
+    "Run a long ExtendScript file (.jsx) in After Effects - a scene build with many layers, a batch of comps - as a " +
+      "scheduled task, waiting for its result instead of losing it. Returns the script's last expression as text " +
+      "(end the script with a short status string, e.g. 'ok 42 layers'). By default refuses when no saved project " +
+      "is open, so a build never lands in an empty Untitled project. For more than ~70 s run it inside jradb_code " +
+      "with background: true and a larger timeoutSeconds.",
+    {
+      filePath: z.string().describe("Absolute path of the .jsx file."),
+      timeoutSeconds: z.number().int().min(10).max(3600).optional().default(70).describe("How long to wait for the script."),
+      requireProject: z
+        .boolean()
+        .optional()
+        .default(true)
+        .describe("Fail with NO_PROJECT when the active project was never saved (set false to build in a new project)."),
+      undoGroupName: z.string().optional().describe("Undo step name shown in Edit > Undo.")
+    },
+    async ({ filePath, timeoutSeconds, requireProject, undoGroupName }) => {
+      try {
+        const res = await router.dispatch(
+          "after-effects",
+          "ae.script.runFile",
+          { filePath, requireProject },
+          { undoGroup: undoGroupName || `MCP: ${filePath.split(/[\\/]/).pop()}`, scheduled: true, timeoutMs: timeoutSeconds * 1000 }
+        );
         return formatSuccessResponse(res.data);
       } catch (err) {
         return formatErrorResponse(err);
@@ -427,7 +477,7 @@ export function registerAfterEffectsTools(server: McpServer, router: BridgeRoute
 
   // ---------- recipes (phase 3): one call → editable comp in the brand's colours and fonts, audited ----------
   const KitShape = {
-    kitPath: z.string().optional().describe("00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo)."),
+    kitPath: z.string().optional().describe("00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico)."),
     colors: z
       .object({ fundo: z.string(), superficie: z.string(), texto: z.string(), textoSecundario: z.string(), destaque: z.string() })
       .partial()
@@ -640,7 +690,9 @@ export function registerAfterEffectsTools(server: McpServer, router: BridgeRoute
       offsetSeconds: z.number().optional().describe("Shift all times (the clip starts later in the comp)."),
       y: z.number().optional().describe("Baseline y in px (default 72 % of the comp height; keep clear of faces and of the platform UI)."),
       singleLayer: z.boolean().optional().describe("One text layer for the whole video (Source Text picks the block by time): the style is edited in one place. Default: one layer per block."),
-      replace: z.record(z.string(), z.string()).optional().describe("Fix words the engine misheard: { 'beta.': 'Beta.' } (case-insensitive match on the word).")
+      replace: z.record(z.string(), z.string()).optional().describe("Fix words the engine misheard: { 'beta.': 'Beta.' } (case-insensitive match on the word). Only what is shown changes: blocks still break at the original punctuation."),
+      breakOnPunctuation: z.boolean().optional().default(true).describe("End a block at sentence punctuation (. ! ? …) of the transcript."),
+      stripPunctuation: z.boolean().optional().default(true).describe("Hide punctuation on screen; the break still follows it.")
     },
     async (p) => {
       try {
@@ -653,11 +705,18 @@ export function registerAfterEffectsTools(server: McpServer, router: BridgeRoute
         if (!words || !words.length) throw Object.assign(new Error("Give wordsPath or words (from media_transcribe with wordTimestamps: true)."), { code: "INVALID_PARAMS" });
         if (p.replace) {
           const map = new Map(Object.entries(p.replace).map(([k, v]) => [k.toLowerCase(), v]));
-          words = words.map((w) => (map.has(w.word.toLowerCase()) ? { ...w, word: map.get(w.word.toLowerCase()) as string } : w));
+          words = words.map((w) => (map.has(w.word.toLowerCase()) ? { ...w, display: map.get(w.word.toLowerCase()) as string } : w));
         }
         const { groupWords } = await import("../../media/word-blocks.js");
         const { hexToAe } = await import("../../core/brand-kit.js");
-        const blocks = groupWords(words, { maxWords: p.maxWords, maxChars: p.maxChars, upperCase: p.upperCase, offsetSeconds: p.offsetSeconds });
+        const blocks = groupWords(words, {
+          maxWords: p.maxWords,
+          maxChars: p.maxChars,
+          upperCase: p.upperCase,
+          offsetSeconds: p.offsetSeconds,
+          breakOnPunctuation: p.breakOnPunctuation,
+          stripPunctuation: p.stripPunctuation
+        });
         const st = p.style ?? "centro";
         const preset: Record<string, unknown> =
           st === "impacto"
@@ -920,6 +979,188 @@ export function registerAfterEffectsTools(server: McpServer, router: BridgeRoute
           { to, from, decimals, prefix, suffix, thousands, decimal, label, countSeconds, numberSize, background },
           Math.max(2.6, (countSeconds ?? 2.2) + 0.4)
         );
+      } catch (err) {
+        return formatErrorResponse(err);
+      }
+    }
+  );
+
+  // ---------------------------------------------------------------------------------------------- phase 4 recipes
+
+  server.tool(
+    "ae_recipe_kinetic_type",
+    "Recipe: kinetic type in one call, editable — flip (letters turn in on X, one after the other), slot (words roll up " +
+      "inside a window the size of the text), pushIn (slow zoom while the letters open up) or echo (the word pops and " +
+      "stacked copies in the accent colour follow it). The size fits the frame from the longest line; line breaks with \\n.",
+    {
+      ...KitShape,
+      text: z.string(),
+      style: z.enum(["flip", "slot", "pushIn", "echo"]).optional().default("flip"),
+      size: z.number().positive().optional().describe("Font size at 1080 px (default: fits the frame)."),
+      tracking: z.number().optional().describe("pushIn: tracking reached at the end (default 80)."),
+      copies: z.number().int().min(1).max(6).optional().describe("echo: copies (default 4)."),
+      upperCase: z.boolean().optional(),
+      background: z.boolean().optional()
+    },
+    async (params) => {
+      try {
+        const { text, style, size, tracking, copies, upperCase, background } = params;
+        return await runRecipe("ae.recipe.kineticType", params, { text, style, size, tracking, copies, upperCase, background }, 1.8);
+      } catch (err) {
+        return formatErrorResponse(err);
+      }
+    }
+  );
+
+  server.tool(
+    "ae_recipe_sale_countdown",
+    "Recipe: sale countdown — title in the accent colour, 'TERMINA EM' label, HH:MM:SS that ticks down with the video " +
+      "(expression, so any length works) with a small pulse each second, and a call-to-action pill.",
+    {
+      ...KitShape,
+      title: z.string().optional(),
+      label: z.string().optional(),
+      cta: z.string().optional(),
+      hours: z.number().int().min(0).optional().default(3),
+      minutes: z.number().int().min(0).max(59).optional().default(59),
+      seconds: z.number().int().min(0).max(59).optional().default(59),
+      showDays: z.boolean().optional().describe("Show days when the time is over 24 h ('2d 03:10:00')."),
+      timerSize: z.number().positive().optional(),
+      background: z.boolean().optional()
+    },
+    async (params) => {
+      try {
+        const startSeconds = params.hours * 3600 + params.minutes * 60 + params.seconds;
+        const { title, label, cta, showDays, timerSize, background } = params;
+        return await runRecipe("ae.recipe.saleCountdown", params, { title, label, cta, startSeconds, showDays, timerSize, background }, 2.2);
+      } catch (err) {
+        return formatErrorResponse(err);
+      }
+    }
+  );
+
+  server.tool(
+    "ae_recipe_particles",
+    "Recipe: particles with CC Particle World (comes with After Effects): snow, dust (floating specks), confetti, sparks " +
+      "or bokeh (big soft dots). Pre-rolled so the screen is already full on frame 0. In a new comp, or as a layer on top " +
+      "of an existing one (intoComp).",
+    {
+      ...KitShape,
+      style: z.enum(["snow", "dust", "confetti", "sparks", "bokeh"]).optional().default("dust"),
+      amount: z.number().positive().max(10).optional().describe("Multiplies the birth rate (default 1)."),
+      size: z.number().positive().max(10).optional().describe("Multiplies the particle size (default 1)."),
+      intoComp: z.string().optional().describe("Add the particle layer to this comp instead of creating one."),
+      background: z.boolean().optional()
+    },
+    async (params) => {
+      try {
+        const { style, amount, size, intoComp, background } = params;
+        return await runRecipe("ae.recipe.particles", params, { style, amount, size, intoComp, background }, 3);
+      } catch (err) {
+        return formatErrorResponse(err);
+      }
+    }
+  );
+
+  server.tool(
+    "ae_recipe_stop_motion",
+    "Recipe: stop-motion feel on layers that already exist — Posterize Time holds frames (12 fps classic, 8 choppier), " +
+      "Turbulent Displace with a stepped evolution makes the outline 'boil', and position/rotation jitter a little on " +
+      "each held frame. Default: every unlocked visible layer of the comp.",
+    {
+      compName: z.string().optional(),
+      compIndex: z.number().int().positive().optional(),
+      layerNames: z.array(z.string()).optional(),
+      frameRate: z.number().min(4).max(24).optional().default(12),
+      boil: z.boolean().optional().default(true),
+      boilAmount: z.number().min(0).max(50).optional(),
+      boilSize: z.number().positive().optional(),
+      jitter: z.boolean().optional().default(true),
+      jitterPx: z.number().min(0).max(40).optional(),
+      jitterDeg: z.number().min(0).max(10).optional()
+    },
+    async (params) => {
+      try {
+        const res = await router.dispatch("after-effects", "ae.recipe.stopMotion", params, { timeoutMs: 60000, undoGroup: "MCP: Stop motion" });
+        return formatSuccessResponse(res.data);
+      } catch (err) {
+        return formatErrorResponse(err);
+      }
+    }
+  );
+
+  server.tool(
+    "ae_recipe_chart",
+    "Recipe: animated chart from data — bar (bars grow one after the other, values count up), line (the line draws " +
+      "itself, dots and values appear as it passes) or donut (the ring fills slice by slice, legend with %). Editable " +
+      "shape layers in the brand colours; seriesColors for several colours.",
+    {
+      ...KitShape,
+      type: z.enum(["bar", "line", "donut"]),
+      data: z.array(z.object({ label: z.string(), value: z.number() })).min(1).max(24),
+      title: z.string().optional(),
+      max: z.number().positive().optional().describe("Top of the scale (default: a round number above the biggest value)."),
+      prefix: z.string().optional(),
+      suffix: z.string().optional(),
+      decimals: z.number().int().min(0).max(3).optional(),
+      seriesColors: z.array(z.string()).optional().describe("'#RRGGBB' per bar/slice (default: the accent colour)."),
+      background: z.boolean().optional()
+    },
+    async (params) => {
+      try {
+        const max = params.max ?? niceMax(Math.max(...params.data.map((d) => d.value)));
+        const seriesColors = params.seriesColors?.map((c) => hexToAe(c));
+        const { type, data, title, prefix, suffix, decimals, background } = params;
+        return await runRecipe("ae.recipe.chart", params, { type, data, title, max, prefix, suffix, decimals, seriesColors, background }, Math.min(5.5, 1 + params.data.length * 0.4 + 1));
+      } catch (err) {
+        return formatErrorResponse(err);
+      }
+    }
+  );
+
+  server.tool(
+    "ae_recipe_map_journey",
+    "Recipe: journey on a map — a dashed line draws itself through the stops (x/y in % of the frame), a dot rides the " +
+      "tip, each stop's pin and name pop when the line reaches it; optional map image with a slow zoom (mapPath).",
+    {
+      ...KitShape,
+      points: z.array(z.object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100), label: z.string().optional() })).min(2).max(20),
+      mapPath: z.string().optional(),
+      lineWidth: z.number().positive().optional(),
+      dashed: z.boolean().optional()
+    },
+    async (params) => {
+      try {
+        const { points, mapPath, lineWidth, dashed } = params;
+        return await runRecipe("ae.recipe.mapJourney", params, { points, mapPath, lineWidth, dashed }, Math.max(2, (params.duration ?? 8) - 1));
+      } catch (err) {
+        return formatErrorResponse(err);
+      }
+    }
+  );
+
+  server.tool(
+    "ae_recipe_ken_burns",
+    "Recipe: photo slideshow with the Ken Burns move — each photo covers the frame, zooms slowly (alternating in and " +
+      "out) around a focal point and drifts sideways, with soft cross-fades. A vertical photo in a horizontal frame is " +
+      "shown whole over a blurred copy (fitTall cover: fills and tilts instead). The comp length follows the photos.",
+    {
+      ...KitShape,
+      images: z.array(z.string()).min(1).max(60),
+      secondsEach: z.number().min(1).max(20).optional().default(4),
+      crossfade: z.number().min(0).max(3).optional(),
+      zoom: z.number().min(1).max(1.6).optional().default(1.15),
+      driftPct: z.number().min(0).max(10).optional(),
+      focus: z
+        .array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).nullable())
+        .optional()
+        .describe("Per photo, the point to keep in frame (0–1 of the photo; e.g. the face). Default: centre, or the upper third of a photo taller than the frame."),
+      fitTall: z.enum(["blurFill", "cover"]).optional().describe("A photo much taller than the frame: blurFill (default) shows it whole over a blurred copy; cover fills the frame and tilts, keeping the focus point (or its upper third).")
+    },
+    async (params) => {
+      try {
+        const { images, secondsEach, crossfade, zoom, driftPct, focus, fitTall } = params;
+        return await runRecipe("ae.recipe.kenBurns", params, { images, secondsEach, crossfade, zoom, driftPct, focus, fitTall }, Math.min(2, secondsEach / 2));
       } catch (err) {
         return formatErrorResponse(err);
       }
@@ -1420,15 +1661,22 @@ export function registerAfterEffectsTools(server: McpServer, router: BridgeRoute
               .array(z.union([z.string(), z.number().int().positive()]))
               .optional()
               .describe("Default: Source Text. E.g. ['ADBE Effect Parade', 'Farbe', 'ADBE Fill-0002'] for a Fill colour."),
-            name: z.string().optional().describe("Name shown in Premiere (default: the layer name).")
+            name: z.string().optional().describe("Name shown in Premiere (default: the layer name)."),
+            range: z
+              .array(z.number())
+              .length(2)
+              .optional()
+              .describe("Sliders: min and max in Premiere (After Effects writes 0–100 and Premiere clamps there), e.g. [0, 300].")
           })
         )
         .min(1)
     },
     async (params) => {
       try {
-        const res = await router.dispatch("after-effects", "ae.mogrt.export", params, { timeoutMs: 70000, undoGroup: "MCP: Export MOGRT" });
-        return formatSuccessResponse(res.data);
+        const res = await router.dispatch("after-effects", "ae.mogrt.export", { ...params, properties: params.properties.map(({ range: _r, ...p }) => p) }, { timeoutMs: 70000, undoGroup: "MCP: Export MOGRT" });
+        const ranges = Object.fromEntries(params.properties.filter((p) => p.range && p.name).map((p) => [p.name as string, p.range as [number, number]]));
+        const widened = Object.keys(ranges).length ? setMogrtSliderRanges(params.outputPath, ranges) : [];
+        return formatSuccessResponse(widened.length ? { ...(res.data as object), widenedSliders: widened } : res.data);
       } catch (err) {
         return formatErrorResponse(err);
       }
@@ -1557,9 +1805,14 @@ export function registerAfterEffectsTools(server: McpServer, router: BridgeRoute
     {
       compName: z.string().optional(),
       compIndex: z.number().int().positive().optional(),
-      outputPath: z.string().describe("Absolute path for rendered output file."),
+      outputPath: z.string().optional().describe("Absolute path for rendered output file (required unless listTemplates)."),
       renderSettingsTemplate: z.string().optional(),
       outputModuleTemplate: z.string().optional(),
+      listTemplates: z
+        .boolean()
+        .optional()
+        .describe("Only list the render settings and output module template names (cached per After Effects version; refreshTemplates: true re-reads them). Leaves the project as clean as it was."),
+      refreshTemplates: z.boolean().optional(),
       queueInAME: z.boolean().optional().default(false).describe("Queue in Adobe Media Encoder instead of blocking AE UI."),
       startRenderImmediately: z.boolean().optional().default(false),
       overwrite: z
@@ -1575,8 +1828,30 @@ export function registerAfterEffectsTools(server: McpServer, router: BridgeRoute
           "Who renders. auto (default): aerender, a separate After Effects process, when the project is saved with no unsaved changes, so the app stays usable during the render; otherwise inside the app. app: always inside the app (blocks it). aerender: only aerender (error if the project has unsaved changes)."
         )
     },
-    async (params) => {
+    async ({ listTemplates, refreshTemplates, ...rest }) => {
       try {
+        if (listTemplates) {
+          const cacheFile = path.join(path.dirname(usageDir()), "ae-render-templates.json");
+          if (!refreshTemplates) {
+            try {
+              const cached = JSON.parse(fs.readFileSync(cacheFile, "utf8")) as Record<string, unknown>;
+              if (Array.isArray(cached.renderSettings) && cached.renderSettings.length) return formatSuccessResponse({ ...cached, cached: true });
+            } catch {
+              /* no cache yet */
+            }
+          }
+          const tr = await router.dispatch("after-effects", "ae.render.templates", {}, { scheduled: true, undoGroup: "MCP: list render templates" });
+          const data = (tr.data || {}) as Record<string, unknown>;
+          try {
+            fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+            fs.writeFileSync(cacheFile, JSON.stringify({ renderSettings: data.renderSettings, outputModules: data.outputModules, appVersion: data.appVersion, readAt: new Date().toISOString() }));
+          } catch {
+            /* cache is optional */
+          }
+          return formatSuccessResponse({ ...data, cached: false });
+        }
+        if (!rest.outputPath) throw Object.assign(new Error("outputPath is required (unless listTemplates: true)."), { code: "INVALID_PARAMS" });
+        const params = { ...rest, outputPath: rest.outputPath };
         const wantsRun = params.startRenderImmediately === true || params.queueInAME === true;
         if (params.overwrite === false && params.outputPath && fs.existsSync(params.outputPath)) {
           throw Object.assign(new Error(`Output file already exists: ${params.outputPath}. Choose another outputPath or pass overwrite: true.`), {
@@ -1622,7 +1897,12 @@ export function registerAfterEffectsTools(server: McpServer, router: BridgeRoute
                 renderSettingsTemplate: params.renderSettingsTemplate,
                 outputModuleTemplate: params.outputModuleTemplate
               });
-              const { job } = startJob("render", () => runAerender({ exe, args, outputPath: params.outputPath, logPath }), `aerender ${path.basename(params.outputPath)}`);
+              const { job } = startJob(
+                "render",
+                (j) => runAerender({ exe, args, outputPath: params.outputPath, logPath, onSpawn: (pid) => setJobPid(j, pid) }),
+                `aerender ${path.basename(params.outputPath)}`,
+                { outputPath: params.outputPath, logPath }
+              );
               return formatSuccessResponse({
                 engine: "aerender",
                 compName: info.compName,

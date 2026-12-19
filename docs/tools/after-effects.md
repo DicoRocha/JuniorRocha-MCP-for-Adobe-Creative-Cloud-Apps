@@ -8,6 +8,7 @@ Compositions, layers, keyframes, easing, effects, text animators, transitions an
 |---|---|
 | [`ae_get_project_info`](#ae_get_project_info) | Get After Effects project metadata, file path, color depth, item counts, all compositions, and render queue summary. |
 | [`ae_manage_project`](#ae_manage_project) | Create a new project, open/save an .aep project, import footage/audio/image sequences or layered PSD/AI files, create folders, purge caches, or change project settings… |
+| [`ae_run_script_file`](#ae_run_script_file) | Run a long ExtendScript file (.jsx) in After Effects - a scene build with many layers, a batch of comps - as a scheduled task, waiting for its result instead of losing it. |
 | [`ae_list_compositions`](#ae_list_compositions) | List all compositions in the active After Effects project with resolution, duration, frame rate, and layer count. |
 | [`ae_create_composition`](#ae_create_composition) | Create a new composition in Adobe After Effects and optionally open it in the viewer. |
 | [`ae_modify_composition`](#ae_modify_composition) | Modify composition settings (dimensions, duration, fps, background color, work area, motion blur) or precompose layers. |
@@ -29,6 +30,13 @@ Compositions, layers, keyframes, easing, effects, text animators, transitions an
 | [`ae_create_lower_third`](#ae_create_lower_third) | Recipe: lower third in one call — name + role in the brand fonts, a box that resizes to the text and an accent bar (expressions on sourceRectAtTime), eased entrance and exit,… |
 | [`ae_create_title_card`](#ae_create_title_card) | Recipe: title card in one call — kicker in the label font and accent colour, title whose words rise and fade in (text animator by words), an accent line that draws in, brand… |
 | [`ae_create_counter`](#ae_create_counter) | Recipe: animated number in one call — counts from → to with a strong ease (slider 'Valor' + Source Text expression), prefix/suffix, decimals, Brazilian separators by default… |
+| [`ae_recipe_kinetic_type`](#ae_recipe_kinetic_type) | Recipe: kinetic type in one call, editable — flip (letters turn in on X, one after the other), slot (words roll up inside a window the size of the text), pushIn (slow zoom… |
+| [`ae_recipe_sale_countdown`](#ae_recipe_sale_countdown) | Recipe: sale countdown — title in the accent colour, 'TERMINA EM' label, HH:MM:SS that ticks down with the video (expression, so any length works) with a small pulse each… |
+| [`ae_recipe_particles`](#ae_recipe_particles) | Recipe: particles with CC Particle World (comes with After Effects): snow, dust (floating specks), confetti, sparks or bokeh (big soft dots). |
+| [`ae_recipe_stop_motion`](#ae_recipe_stop_motion) | Recipe: stop-motion feel on layers that already exist — Posterize Time holds frames (12 fps classic, 8 choppier), Turbulent Displace with a stepped evolution makes the outline… |
+| [`ae_recipe_chart`](#ae_recipe_chart) | Recipe: animated chart from data — bar (bars grow one after the other, values count up), line (the line draws itself, dots and values appear as it passes) or donut (the ring… |
+| [`ae_recipe_map_journey`](#ae_recipe_map_journey) | Recipe: journey on a map — a dashed line draws itself through the stops (x/y in % of the frame), a dot rides the tip, each stop's pin and name pop when the line reaches it;… |
+| [`ae_recipe_ken_burns`](#ae_recipe_ken_burns) | Recipe: photo slideshow with the Ken Burns move — each photo covers the frame, zooms slowly (alternating in and out) around a focal point and drifts sideways, with soft… |
 | [`ae_create_logo_reveal`](#ae_create_logo_reveal) | Recipe: logo reveal in one call — an accent circle grows behind, the logo (png/ai/psd) scales in with a strong ease and holds still for the last second or more; brand background. |
 | [`ae_create_transition`](#ae_create_transition) | Recipe: transition kit in one call — scene A → scene B (two placeholder precomps to replace) with one move in the brand colours: wipe (accent band crosses the frame), circle… |
 | [`ae_get_layers`](#ae_get_layers) | List all layers in an After Effects composition (1-based index, name, type, timing, 3D status, parent, effect count). |
@@ -51,6 +59,11 @@ Compositions, layers, keyframes, easing, effects, text animators, transitions an
 | [`ae_render_queue`](#ae_render_queue) | Add a composition to the After Effects Render Queue, configure templates and output path, and optionally start rendering or send to Adobe Media Encoder. |
 | [`ae_execute_menu_command`](#ae_execute_menu_command) | Execute any After Effects menu command by its menu string (resolved via `app.findMenuCommandId`) or numeric command ID. |
 | [`ae_execute_extendscript`](#ae_execute_extendscript) | After Effects ExtendScript escape hatch: execute arbitrary ExtendScript (.jsx) code inside After Effects wrapped in an automatic Undo Group (`app.beginUndoGroup` /… |
+| [`ae_build_graphics_templates`](#ae_build_graphics_templates) | Builds the base Motion Graphics templates used by pr_plan_graphics — counter (counts up to the number), list (title + up to 4 items), choice (split screen with 'OU'), quote,… |
+| [`ae_inspect_model`](#ae_inspect_model) | Reads a 3D model (.glb, .gltf or .fbx) without After Effects: meshes, triangles or polygons, vertices, materials, textures (with pixel size for glTF; embedded or linked and… |
+| [`ae_scene_3d`](#ae_scene_3d) | 3D scenes with After Effects' Advanced 3D renderer (24+; built for 27). |
+| [`ae_product_label`](#ae_product_label) | Puts a printed label on a round product model (can, bottle, jar, tube) for After Effects: reads the FBX, finds the body (the tallest mesh) and its straight wall, wraps the… |
+| [`ae_parallax_scene`](#ae_parallax_scene) | 2.5D parallax from photos in After Effects: each image becomes a plane at its own depth in front of one camera (a landscape or sky far back, a cut-out person or product in… |
 
 ## `ae_get_project_info`
 
@@ -71,6 +84,18 @@ Create a new project, open/save an .aep project, import footage/audio/image sequ
 | `sequence` | boolean |  | Import numbered images as an image sequence. Default: `false`. |
 | `folderName` | string |  | Folder name when operation='createFolder'. |
 | `discardChanges` | boolean |  | new/open: close the current project without saving when it has unsaved changes (otherwise PROJECT_DIRTY). |
+| `timeoutSeconds` | integer |  | open/save/import: how long to wait for After Effects (default 70 s; use jradb_code background for more than ~70 s). |
+
+## `ae_run_script_file`
+
+Run a long ExtendScript file (.jsx) in After Effects - a scene build with many layers, a batch of comps - as a scheduled task, waiting for its result instead of losing it. Returns the script's last expression as text (end the script with a short status string, e.g. 'ok 42 layers'). By default refuses when no saved project is open, so a build never lands in an empty Untitled project. For more than ~70 s run it inside jradb_code with background: true and a larger timeoutSeconds.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `filePath` | string | yes | Absolute path of the .jsx file. |
+| `timeoutSeconds` | integer |  | How long to wait for the script. Default: `70`. |
+| `requireProject` | boolean |  | Fail with NO_PROJECT when the active project was never saved (set false to build in a new project). Default: `true`. |
+| `undoGroupName` | string |  | Undo step name shown in Edit > Undo. |
 
 ## `ae_list_compositions`
 
@@ -291,7 +316,9 @@ Word-by-word animated captions in a comp (Reels/TikTok/Shorts): one text layer p
 | `offsetSeconds` | number |  | Shift all times (the clip starts later in the comp). |
 | `y` | number |  | Baseline y in px (default 72 % of the comp height; keep clear of faces and of the platform UI). |
 | `singleLayer` | boolean |  | One text layer for the whole video (Source Text picks the block by time): the style is edited in one place. Default: one layer per block. |
-| `replace` | object |  | Fix words the engine misheard: { 'beta.': 'Beta.' } (case-insensitive match on the word). |
+| `replace` | object |  | Fix words the engine misheard: { 'beta.': 'Beta.' } (case-insensitive match on the word). Only what is shown changes: blocks still break at the original punctuation. |
+| `breakOnPunctuation` | boolean |  | End a block at sentence punctuation (. ! ? …) of the transcript. Default: `true`. |
+| `stripPunctuation` | boolean |  | Hide punctuation on screen; the break still follows it. Default: `true`. |
 
 ## `ae_pop_words`
 
@@ -379,7 +406,7 @@ Recipe: lower third in one call — name + role in the brand fonts, a box that r
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
-| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo). |
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico). |
 | `colors` | object |  | '#RRGGBB' per role; overrides the kit. |
 | `fonts` | object |  | PostScript names (ps_list_fonts). |
 | `format` | `feed3x4` · `feed4x5` · `square1x1` · `story9x16` · `reelsCover` · `link191` · `youtubeThumb` · `landscape16x9` |  | Canvas from the format table (default 1920×1080). |
@@ -401,7 +428,7 @@ Recipe: title card in one call — kicker in the label font and accent colour, t
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
-| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo). |
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico). |
 | `colors` | object |  | '#RRGGBB' per role; overrides the kit. |
 | `fonts` | object |  | PostScript names (ps_list_fonts). |
 | `format` | `feed3x4` · `feed4x5` · `square1x1` · `story9x16` · `reelsCover` · `link191` · `youtubeThumb` · `landscape16x9` |  | Canvas from the format table (default 1920×1080). |
@@ -424,7 +451,7 @@ Recipe: animated number in one call — counts from → to with a strong ease (s
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
-| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo). |
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico). |
 | `colors` | object |  | '#RRGGBB' per role; overrides the kit. |
 | `fonts` | object |  | PostScript names (ps_list_fonts). |
 | `format` | `feed3x4` · `feed4x5` · `square1x1` · `story9x16` · `reelsCover` · `link191` · `youtubeThumb` · `landscape16x9` |  | Canvas from the format table (default 1920×1080). |
@@ -448,13 +475,185 @@ Recipe: animated number in one call — counts from → to with a strong ease (s
 | `numberSize` | number |  |  |
 | `background` | boolean |  |  |
 
+## `ae_recipe_kinetic_type`
+
+Recipe: kinetic type in one call, editable — flip (letters turn in on X, one after the other), slot (words roll up inside a window the size of the text), pushIn (slow zoom while the letters open up) or echo (the word pops and stacked copies in the accent colour follow it). The size fits the frame from the longest line; line breaks with \n.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico). |
+| `colors` | object |  | '#RRGGBB' per role; overrides the kit. |
+| `fonts` | object |  | PostScript names (ps_list_fonts). |
+| `format` | `feed3x4` · `feed4x5` · `square1x1` · `story9x16` · `reelsCover` · `link191` · `youtubeThumb` · `landscape16x9` |  | Canvas from the format table (default 1920×1080). |
+| `width` | integer |  |  |
+| `height` | integer |  |  |
+| `duration` | number |  |  |
+| `frameRate` | number |  |  |
+| `compName` | string |  |  |
+| `mogrtPath` | string |  | Also export a .mogrt with the text fields exposed (save the project first). |
+| `allowLocalFonts` | boolean |  | Export the .mogrt even with fonts not from Adobe Fonts: After Effects then asks for an OK click. |
+| `preview` | boolean |  |  Default: `true`. |
+| `text` | string | yes |  |
+| `style` | `flip` · `slot` · `pushIn` · `echo` |  |  Default: `"flip"`. |
+| `size` | number |  | Font size at 1080 px (default: fits the frame). |
+| `tracking` | number |  | pushIn: tracking reached at the end (default 80). |
+| `copies` | integer |  | echo: copies (default 4). |
+| `upperCase` | boolean |  |  |
+| `background` | boolean |  |  |
+
+## `ae_recipe_sale_countdown`
+
+Recipe: sale countdown — title in the accent colour, 'TERMINA EM' label, HH:MM:SS that ticks down with the video (expression, so any length works) with a small pulse each second, and a call-to-action pill.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico). |
+| `colors` | object |  | '#RRGGBB' per role; overrides the kit. |
+| `fonts` | object |  | PostScript names (ps_list_fonts). |
+| `format` | `feed3x4` · `feed4x5` · `square1x1` · `story9x16` · `reelsCover` · `link191` · `youtubeThumb` · `landscape16x9` |  | Canvas from the format table (default 1920×1080). |
+| `width` | integer |  |  |
+| `height` | integer |  |  |
+| `duration` | number |  |  |
+| `frameRate` | number |  |  |
+| `compName` | string |  |  |
+| `mogrtPath` | string |  | Also export a .mogrt with the text fields exposed (save the project first). |
+| `allowLocalFonts` | boolean |  | Export the .mogrt even with fonts not from Adobe Fonts: After Effects then asks for an OK click. |
+| `preview` | boolean |  |  Default: `true`. |
+| `title` | string |  |  |
+| `label` | string |  |  |
+| `cta` | string |  |  |
+| `hours` | integer |  |  Default: `3`. |
+| `minutes` | integer |  |  Default: `59`. |
+| `seconds` | integer |  |  Default: `59`. |
+| `showDays` | boolean |  | Show days when the time is over 24 h ('2d 03:10:00'). |
+| `timerSize` | number |  |  |
+| `background` | boolean |  |  |
+
+## `ae_recipe_particles`
+
+Recipe: particles with CC Particle World (comes with After Effects): snow, dust (floating specks), confetti, sparks or bokeh (big soft dots). Pre-rolled so the screen is already full on frame 0. In a new comp, or as a layer on top of an existing one (intoComp).
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico). |
+| `colors` | object |  | '#RRGGBB' per role; overrides the kit. |
+| `fonts` | object |  | PostScript names (ps_list_fonts). |
+| `format` | `feed3x4` · `feed4x5` · `square1x1` · `story9x16` · `reelsCover` · `link191` · `youtubeThumb` · `landscape16x9` |  | Canvas from the format table (default 1920×1080). |
+| `width` | integer |  |  |
+| `height` | integer |  |  |
+| `duration` | number |  |  |
+| `frameRate` | number |  |  |
+| `compName` | string |  |  |
+| `mogrtPath` | string |  | Also export a .mogrt with the text fields exposed (save the project first). |
+| `allowLocalFonts` | boolean |  | Export the .mogrt even with fonts not from Adobe Fonts: After Effects then asks for an OK click. |
+| `preview` | boolean |  |  Default: `true`. |
+| `style` | `snow` · `dust` · `confetti` · `sparks` · `bokeh` |  |  Default: `"dust"`. |
+| `amount` | number |  | Multiplies the birth rate (default 1). |
+| `size` | number |  | Multiplies the particle size (default 1). |
+| `intoComp` | string |  | Add the particle layer to this comp instead of creating one. |
+| `background` | boolean |  |  |
+
+## `ae_recipe_stop_motion`
+
+Recipe: stop-motion feel on layers that already exist — Posterize Time holds frames (12 fps classic, 8 choppier), Turbulent Displace with a stepped evolution makes the outline 'boil', and position/rotation jitter a little on each held frame. Default: every unlocked visible layer of the comp.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `compName` | string |  |  |
+| `compIndex` | integer |  |  |
+| `layerNames` | string[] |  |  |
+| `frameRate` | number |  |  Default: `12`. |
+| `boil` | boolean |  |  Default: `true`. |
+| `boilAmount` | number |  |  |
+| `boilSize` | number |  |  |
+| `jitter` | boolean |  |  Default: `true`. |
+| `jitterPx` | number |  |  |
+| `jitterDeg` | number |  |  |
+
+## `ae_recipe_chart`
+
+Recipe: animated chart from data — bar (bars grow one after the other, values count up), line (the line draws itself, dots and values appear as it passes) or donut (the ring fills slice by slice, legend with %). Editable shape layers in the brand colours; seriesColors for several colours.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico). |
+| `colors` | object |  | '#RRGGBB' per role; overrides the kit. |
+| `fonts` | object |  | PostScript names (ps_list_fonts). |
+| `format` | `feed3x4` · `feed4x5` · `square1x1` · `story9x16` · `reelsCover` · `link191` · `youtubeThumb` · `landscape16x9` |  | Canvas from the format table (default 1920×1080). |
+| `width` | integer |  |  |
+| `height` | integer |  |  |
+| `duration` | number |  |  |
+| `frameRate` | number |  |  |
+| `compName` | string |  |  |
+| `mogrtPath` | string |  | Also export a .mogrt with the text fields exposed (save the project first). |
+| `allowLocalFonts` | boolean |  | Export the .mogrt even with fonts not from Adobe Fonts: After Effects then asks for an OK click. |
+| `preview` | boolean |  |  Default: `true`. |
+| `type` | `bar` · `line` · `donut` | yes |  |
+| `data` | object[] | yes |  |
+| `title` | string |  |  |
+| `max` | number |  | Top of the scale (default: a round number above the biggest value). |
+| `prefix` | string |  |  |
+| `suffix` | string |  |  |
+| `decimals` | integer |  |  |
+| `seriesColors` | string[] |  | '#RRGGBB' per bar/slice (default: the accent colour). |
+| `background` | boolean |  |  |
+
+## `ae_recipe_map_journey`
+
+Recipe: journey on a map — a dashed line draws itself through the stops (x/y in % of the frame), a dot rides the tip, each stop's pin and name pop when the line reaches it; optional map image with a slow zoom (mapPath).
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico). |
+| `colors` | object |  | '#RRGGBB' per role; overrides the kit. |
+| `fonts` | object |  | PostScript names (ps_list_fonts). |
+| `format` | `feed3x4` · `feed4x5` · `square1x1` · `story9x16` · `reelsCover` · `link191` · `youtubeThumb` · `landscape16x9` |  | Canvas from the format table (default 1920×1080). |
+| `width` | integer |  |  |
+| `height` | integer |  |  |
+| `duration` | number |  |  |
+| `frameRate` | number |  |  |
+| `compName` | string |  |  |
+| `mogrtPath` | string |  | Also export a .mogrt with the text fields exposed (save the project first). |
+| `allowLocalFonts` | boolean |  | Export the .mogrt even with fonts not from Adobe Fonts: After Effects then asks for an OK click. |
+| `preview` | boolean |  |  Default: `true`. |
+| `points` | object[] | yes |  |
+| `mapPath` | string |  |  |
+| `lineWidth` | number |  |  |
+| `dashed` | boolean |  |  |
+
+## `ae_recipe_ken_burns`
+
+Recipe: photo slideshow with the Ken Burns move — each photo covers the frame, zooms slowly (alternating in and out) around a focal point and drifts sideways, with soft cross-fades. A vertical photo in a horizontal frame is shown whole over a blurred copy (fitTall cover: fills and tilts instead). The comp length follows the photos.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico). |
+| `colors` | object |  | '#RRGGBB' per role; overrides the kit. |
+| `fonts` | object |  | PostScript names (ps_list_fonts). |
+| `format` | `feed3x4` · `feed4x5` · `square1x1` · `story9x16` · `reelsCover` · `link191` · `youtubeThumb` · `landscape16x9` |  | Canvas from the format table (default 1920×1080). |
+| `width` | integer |  |  |
+| `height` | integer |  |  |
+| `duration` | number |  |  |
+| `frameRate` | number |  |  |
+| `compName` | string |  |  |
+| `mogrtPath` | string |  | Also export a .mogrt with the text fields exposed (save the project first). |
+| `allowLocalFonts` | boolean |  | Export the .mogrt even with fonts not from Adobe Fonts: After Effects then asks for an OK click. |
+| `preview` | boolean |  |  Default: `true`. |
+| `images` | string[] | yes |  |
+| `secondsEach` | number |  |  Default: `4`. |
+| `crossfade` | number |  |  |
+| `zoom` | number |  |  Default: `1.15`. |
+| `driftPct` | number |  |  |
+| `focus` | object or null[] |  | Per photo, the point to keep in frame (0–1 of the photo; e.g. the face). Default: centre, or the upper third of a photo taller than the frame. |
+| `fitTall` | `blurFill` · `cover` |  | A photo much taller than the frame: blurFill (default) shows it whole over a blurred copy; cover fills the frame and tilts, keeping the focus point (or its upper third). |
+
 ## `ae_create_logo_reveal`
 
 Recipe: logo reveal in one call — an accent circle grows behind, the logo (png/ai/psd) scales in with a strong ease and holds still for the last second or more; brand background. For a stroke-drawn reveal of a vector logo use ae_import_vector_as_shapes + Trim Paths instead. Audited.
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
-| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo). |
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico). |
 | `colors` | object |  | '#RRGGBB' per role; overrides the kit. |
 | `fonts` | object |  | PostScript names (ps_list_fonts). |
 | `format` | `feed3x4` · `feed4x5` · `square1x1` · `story9x16` · `reelsCover` · `link191` · `youtubeThumb` · `landscape16x9` |  | Canvas from the format table (default 1920×1080). |
@@ -477,7 +676,7 @@ Recipe: transition kit in one call — scene A → scene B (two placeholder prec
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
-| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo). |
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico). |
 | `colors` | object |  | '#RRGGBB' per role; overrides the kit. |
 | `fonts` | object |  | PostScript names (ps_list_fonts). |
 | `format` | `feed3x4` · `feed4x5` · `square1x1` · `story9x16` · `reelsCover` · `link191` · `youtubeThumb` · `landscape16x9` |  | Canvas from the format table (default 1920×1080). |
@@ -785,9 +984,11 @@ Add a composition to the After Effects Render Queue, configure templates and out
 |---|---|:---:|---|
 | `compName` | string |  |  |
 | `compIndex` | integer |  |  |
-| `outputPath` | string | yes | Absolute path for rendered output file. |
+| `outputPath` | string |  | Absolute path for rendered output file (required unless listTemplates). |
 | `renderSettingsTemplate` | string |  |  |
 | `outputModuleTemplate` | string |  |  |
+| `listTemplates` | boolean |  | Only list the render settings and output module template names (cached per After Effects version; refreshTemplates: true re-reads them). Leaves the project as clean as it was. |
+| `refreshTemplates` | boolean |  |  |
 | `queueInAME` | boolean |  | Queue in Adobe Media Encoder instead of blocking AE UI. Default: `false`. |
 | `startRenderImmediately` | boolean |  |  Default: `false`. |
 | `overwrite` | boolean |  | An existing file at the output path is replaced (default). false: refuse with OUTPUT_EXISTS. Either way After Effects never stops on its 'Overwrite?' dialog. Default: `true`. |
@@ -810,3 +1011,116 @@ After Effects ExtendScript escape hatch: execute arbitrary ExtendScript (.jsx) c
 |---|---|:---:|---|
 | `code` | string | yes | ExtendScript (ES3) code to evaluate in After Effects. Has full access to `app`, `app.project`, `CompItem`, `RenderQueue`, etc. |
 | `undoGroupName` | string |  |  Default: `"MCP Custom ExtendScript"`. |
+
+## `ae_build_graphics_templates`
+
+Builds the base Motion Graphics templates used by pr_plan_graphics — counter (counts up to the number), list (title + up to 4 items), choice (split screen with 'OU'), quote, name (lower third) and call to action (pill) — for 16:9 and 9:16, and exports them as .mogrt. Each has editable texts, an accent colour, position sliders (% of the frame) and a size slider in % (vertical is already 35% bigger, since a phone shows it small), and keeps its in/out animation when the clip gets longer in Premiere. Needs After Effects open with an empty or saved project (it creates a new project and saves it next to the templates). Use the brand's Adobe Fonts font so the export does not stop on a font dialog.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `types` | `counter` · `list` · `choice` · `quote` · `name` · `cta`[] |  | Default: all six. |
+| `orientations` | `horizontal` · `vertical`[] |  |  Default: `["horizontal","vertical"]`. |
+| `outputDir` | string |  | Default: the built-in templates folder that pr_plan_graphics reads. |
+| `font` | string |  | PostScript name for the texts (Adobe Fonts). Default: `"Montserrat-SemiBold"`. |
+| `fontBold` | string |  | PostScript name for titles and numbers (default: font). |
+| `accent` | string |  |  Default: `"#FFC107"`. |
+| `text` | string |  |  Default: `"#FFFFFF"`. |
+| `plate` | string |  |  Default: `"#111111"`. |
+| `allowLocalFonts` | boolean |  |  Default: `false`. |
+
+## `ae_inspect_model`
+
+Reads a 3D model (.glb, .gltf or .fbx) without After Effects: meshes, triangles or polygons, vertices, materials, textures (with pixel size for glTF; embedded or linked and found for FBX), animations, skinning and size, plus warnings for what will make it heavy or wrong in After Effects (too many triangles, huge textures, several animations, centimetre units, missing texture files, no textures). FBX also gives unitScaleFactor and metresPerUnit, which ae_scene_3d uses to size the model. Run it before ae_scene_3d.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `filePath` | string | yes | Path to the .glb, .gltf or .fbx. |
+| `maxTriangles` | integer |  |  Default: `500000`. |
+| `maxTextureSide` | integer |  |  Default: `4096`. |
+
+## `ae_scene_3d`
+
+3D scenes with After Effects' Advanced 3D renderer (24+; built for 27). operation 'setup': renderer on, imports a model (.glb/.gltf/.fbx/.obj) sized by modelHeight and resting on the floor, an environment light lit by a 360 image (equirectangular photo or HDRI), a floor that receives shadows, a key spot light with shadows and a camera. 'mesh': a parametric mesh (cubo, esfera, plano, toro, cone, cilindro) with dimensions, bevel and material. 'material': PBR preset or values on a parametric mesh (a model's own materials are read-only to scripts). 'lighting': light preset (estudio = 3 points, contraluz, janela) aimed at targetLayer. 'camera': rig (orbita = turntable around targetLayer, or an eased arc with degrees/startDegrees and push to come closer; dolly, grua, paralaxe) over 'seconds'; cameras and lights aim at a model's visual centre. 'animate': product motion on a model or mesh (girar, mostrar-rotulo, entrada, flutuar; they combine). 'c4d': imports a Cinema 4D scene (.c4d) as a Cineware layer and reports the installed Cinema 4D versions (After Effects 27 links only to Cinema 4D 2026). Never switch a comp with meshes to Classic 3D: that crashed After Effects 27.0.1. Check frames with ae_render_queue on a short work area (heavy 3D comps can time out ae_get_comp_frame_preview); for a camera move, ae_audit_camera.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `operation` | `setup` · `mesh` · `material` · `lighting` · `camera` · `animate` · `c4d` | yes |  |
+| `compName` | string |  | Composition (default: active). setup + newComp creates it with this name. |
+| `newComp` | boolean |  |  Default: `false`. |
+| `width` | integer |  |  |
+| `height` | integer |  |  |
+| `duration` | number |  |  |
+| `frameRate` | number |  |  |
+| `modelPath` | string |  | setup: model file to import. Run ae_inspect_model on it first. |
+| `modelScale` | number |  | setup: model scale in %. modelHeight is easier. |
+| `modelHeight` | number |  | setup: height of the model on screen at the floor, in px, or a fraction of the frame height when 1 or less (0.4 = 40%). |
+| `modelUnit` | number |  | setup: metres per model unit. Read from the file for glTF (1) and FBX (UnitScaleFactor / 100); give it for OBJ. |
+| `onFloor` | boolean |  | setup: rest the bottom of the model on the floor, centred. Default: `true`. |
+| `envImagePath` | string |  | setup: 360 image (equirectangular) that lights the scene and shows in reflections. |
+| `envIntensity` | number |  |  |
+| `environment` | boolean |  |  Default: `true`. |
+| `floor` | boolean |  |  Default: `true`. |
+| `floorColor` | string |  |  |
+| `background` | string |  | setup: comp background colour, #RRGGBB (default: the floor colour, so the floor edge melts into it). |
+| `floorY` | number |  | setup: floor height in comp pixels (default 15% below centre). |
+| `floorSize` | number |  |  |
+| `keyLight` | boolean |  |  Default: `true`. |
+| `camera` | boolean |  |  Default: `true`. |
+| `meshType` | `cubo` · `esfera` · `plano` · `toro` · `cone` · `cilindro` |  |  |
+| `name` | string |  |  |
+| `dimensions` | object |  | mesh: e.g. {width, height, depth} or {radius, sides}, {ringRadius, pipeRadius}. |
+| `bevel` | number |  | mesh: rounded edge radius (cubo, cilindro). |
+| `position` | number[] |  |  |
+| `orientation` | number[] |  |  |
+| `material` | object |  | PBR material of a parametric mesh. A preset sets roughness/metallic/opacity; explicit values win. |
+| `layerName` | string |  | material: the mesh layer; animate: the model or mesh layer. |
+| `preset` | `estudio` · `contraluz` · `janela` |  |  |
+| `targetLayer` | string |  | lighting/camera: layer to aim at (default: comp centre). |
+| `rig` | `orbita` · `dolly` · `grua` · `paralaxe` |  |  |
+| `seconds` | number |  |  |
+| `distance` | number |  |  |
+| `degrees` | number |  | orbita: total turn (default 360; under 360 the arc is eased). |
+| `startDegrees` | number |  | orbita: angle at the start (e.g. -25 with degrees 50 swings from left to right of the front). |
+| `push` | number |  | orbita: also come closer while orbiting (0.2 = 20% closer at the end). |
+| `motions` | `girar` · `mostrar-rotulo` · `entrada` · `flutuar`[] |  | animate: girar = full turns; mostrar-rotulo = starts turned away and swings the label front to the camera; entrada = drops in and settles; flutuar = gentle float and sway (expression). |
+| `turns` | number |  | animate girar: number of turns over 'seconds'. |
+| `layerIndex` | integer |  |  |
+| `c4dPath` | string |  | c4d: the Cinema 4D scene file (.c4d) to bring in as a Cineware layer. |
+
+## `ae_product_label`
+
+Puts a printed label on a round product model (can, bottle, jar, tube) for After Effects: reads the FBX, finds the body (the tallest mesh) and its straight wall, wraps the label image around it (the middle of the image faces the camera) and writes a new .glb in metres with the label and a metal finish for the rest. After Effects 27.0 cannot change an imported model's materials by script, so the label goes into the file. Returns the aspect the label art needs (circumference / wall height) and warns when the image is stretched. Then ae_scene_3d setup with modelPath = outPath. Tested live on After Effects 27.0.1 with a real soda can FBX.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `modelPath` | string | yes | Binary .fbx of the product. |
+| `labelPath` | string | yes | Label art, PNG or JPEG, as wide as the circumference (the answer gives labelAspect; 4096 px wide is plenty). |
+| `outPath` | string |  | Where to write the .glb (default: next to the model, <name>_rotulo.glb). |
+| `meshName` | string |  | Mesh that gets the label (default: the tallest). |
+| `band` | number[] |  | Label band as fractions of the body height from the bottom, e.g. [0.12, 0.86] (default: the straight wall). |
+| `front` | `+z` · `-z` · `+x` · `-x` |  |  Default: `"+z"`. |
+| `mirror` | boolean |  | Flip the wrap when the text reads mirrored. Default: `false`. |
+| `labelMetallic` | number |  |  Default: `0.35`. |
+| `labelRoughness` | number |  |  Default: `0.32`. |
+| `metalColor` | string |  | Colour of the unlabelled metal, #RRGGBB (default aluminium #C8CBD1). |
+
+## `ae_parallax_scene`
+
+2.5D parallax from photos in After Effects: each image becomes a plane at its own depth in front of one camera (a landscape or sky far back, a cut-out person or product in front), scaled so it looks framed from the first frame and never shows an edge during the move; text planes go in between (e.g. a title that crosses behind the person) with a letter reveal. Camera moves: empurrar (push in), lateral, empurrar-lateral (default), subir, afastar, orbita (short arc), parada. Optional depth of field on a focus plane. A new comp uses Classic 3D (fast for image planes). Use photos: a landscape or scene photo (ps_recipe_parallax_planes splits sky, ground and person into planes for more depth) and a cut-out from ps_recipe_remove_background. Warns when a photo is enlarged past its pixels.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `compName` | string |  |  Default: `"Paralaxe"`. |
+| `newComp` | boolean |  |  Default: `true`. |
+| `width` | integer |  |  Default: `1920`. |
+| `height` | integer |  |  Default: `1080`. |
+| `duration` | number |  |  Default: `8`. |
+| `frameRate` | number |  |  Default: `30`. |
+| `planes` | object[] | yes | Back to front order is not needed: depth decides. |
+| `texts` | object[] |  |  |
+| `move` | `empurrar` · `lateral` · `empurrar-lateral` · `subir` · `afastar` · `orbita` · `parada` |  |  Default: `"empurrar-lateral"`. |
+| `amount` | number |  | Strength of the move (0.5 = gentle, 1 = strong). Default: `0.5`. |
+| `focus` | string |  | Plane or text name to keep sharp: turns on depth of field. |
+| `blur` | number |  | Depth of field strength (default 0.5). |
+| `renderer` | `classico` · `avancado` |  |  Default: `"classico"`. |
+| `kitPath` | string |  | kit-de-marca.json or 'estilo:<id>': title font and text colour. |

@@ -910,6 +910,18 @@ function __psHasUserMask() {
 /** Cuts the subject out as a layer mask. Returns the method used. */
 function __psCutout(doc, layer, method) {
   doc.activeLayer = layer;
+  // "Couldn't find background to remove" is an alert that stops Photoshop until someone clicks OK (photo without
+  // a clear subject, 18/12/2026): with dialogs off it becomes an error we can catch.
+  var prevDialogs = app.displayDialogs;
+  app.displayDialogs = DialogModes.NO;
+  try {
+    return __psCutoutRun(doc, method);
+  } finally {
+    app.displayDialogs = prevDialogs;
+  }
+}
+
+function __psCutoutRun(doc, method) {
   if (method !== "selectSubject") {
     try {
       executeAction(stringIDToTypeID("removeBackground"), undefined, DialogModes.NO);
@@ -1606,9 +1618,681 @@ function __psAuditWalk(doc, container, out, depth, path) {
   }
 }
 
+// ---- Fase 2 helpers (18/12/2026): page builder, styles in one go, placing and fitting files --------------------
+
+/** Bounds of a layer in px [left, top, right, bottom]. */
+function __psB(l) {
+  var b = l.bounds;
+  return [b[0].as("px"), b[1].as("px"), b[2].as("px"), b[3].as("px")];
+}
+
+/** Sets several layer styles at once on a layer (replaces its styles): list of {type, ...settings} as in ps_apply_filter. */
+function __psApplyFx(doc, layer, list) {
+  doc.activeLayer = layer;
+  var all = new ActionDescriptor();
+  all.putUnitDouble(stringIDToTypeID("scale"), charIDToTypeID("#Prc"), 100);
+  for (var i = 0; i < list.length; i++) {
+    var fx = __psLayerStyle(list[i].type, list[i]);
+    all.putObject(stringIDToTypeID(fx.key), __psId(fx.value._obj), __psToDescriptor(fx.value));
+  }
+  var rf = new ActionReference();
+  rf.putProperty(charIDToTypeID("Prpr"), stringIDToTypeID("layerEffects"));
+  rf.putEnumerated(charIDToTypeID("Lyr "), charIDToTypeID("Ordn"), charIDToTypeID("Trgt"));
+  var st = new ActionDescriptor();
+  st.putReference(charIDToTypeID("null"), rf);
+  st.putObject(charIDToTypeID("T   "), stringIDToTypeID("layerEffects"), all);
+  executeAction(charIDToTypeID("setd"), st, DialogModes.NO);
+}
+
+/** Places a file as a Smart Object above the active layer. */
+function __psPlaceFile(doc, path, name) {
+  var f = new File(path);
+  if (!f.exists) __mcpFail("FILE_NOT_FOUND", "File not found: " + path);
+  app.activeDocument = doc;
+  var d = new ActionDescriptor();
+  d.putPath(charIDToTypeID("null"), f);
+  executeAction(stringIDToTypeID("placeEvent"), d, DialogModes.NO);
+  var L = doc.activeLayer;
+  if (name) L.name = name;
+  return L;
+}
+
+/** Scales a layer to contain/cover box [x, y, w, h] and aligns it (ax, ay 0..1, default centred). */
+function __psFitLayer(L, box, mode, ax, ay) {
+  var b = __psB(L);
+  var w = b[2] - b[0], h = b[3] - b[1];
+  if (w <= 0 || h <= 0) return;
+  var k = mode === "cover" ? Math.max(box[2] / w, box[3] / h) : Math.min(box[2] / w, box[3] / h);
+  L.resize(k * 100, k * 100, AnchorPosition.MIDDLECENTER);
+  b = __psB(L);
+  w = b[2] - b[0];
+  h = b[3] - b[1];
+  var tx = box[0] + (box[2] - w) * (typeof ax === "number" ? ax : 0.5);
+  var ty = box[1] + (box[3] - h) * (typeof ay === "number" ? ay : 0.5);
+  L.translate(tx - b[0], ty - b[1]);
+}
+
+/** Greedy word wrap to about n characters per line; keeps the breaks already in the text. */
+function __psWrap(text, n) {
+  var paras = String(text).split(/\r|\n/);
+  var out = [];
+  for (var p = 0; p < paras.length; p++) {
+    var words = paras[p].split(" ");
+    var line = "";
+    for (var i = 0; i < words.length; i++) {
+      var cand = line ? line + " " + words[i] : words[i];
+      if (line && cand.length > n) {
+        out.push(line);
+        line = words[i];
+      } else line = cand;
+    }
+    out.push(line);
+  }
+  return out.join("\r");
+}
+
+/** Point text layer fitted into box [x, y, w, h]: wraps, shrinks to fit, aligns by the ink box. */
+function __psTextElement(doc, e, warn) {
+  var L = doc.artLayers.add();
+  L.kind = LayerKind.TEXT;
+  var t = L.textItem;
+  var size = e.size || 48;
+  if (e.font) {
+    try {
+      t.font = e.font;
+    } catch (_eFont) {}
+  }
+  t.size = size;
+  t.color = __psMakeSolidColor(e.color || "#000000");
+  if (typeof e.tracking === "number") t.tracking = e.tracking;
+  if (e.align === "center") t.justification = Justification.CENTER;
+  else if (e.align === "right") t.justification = Justification.RIGHT;
+  var text = String(e.text).replace(/\n/g, "\r");
+  t.contents = text;
+  if (e.leading) {
+    t.useAutoLeading = false;
+    t.leading = size * e.leading;
+  }
+  L.name = e.name || text.replace(/\r/g, " ").substr(0, 40);
+  if (e.font && String(t.font) !== String(e.font)) warn.push("FONT: '" + e.font + "' not available, Photoshop used '" + t.font + "' (ps_install_font installs it).");
+  if (e.box) {
+    var box = e.box;
+    var b = __psB(L);
+    if (e.wrap !== false && b[2] - b[0] > box[2] && text.indexOf("\r") < 0 && text.indexOf(" ") > 0) {
+      // Try 1 to 4 lines and keep the wrap that lets the text be biggest in the box
+      // (wrapping once at the start size gives tall narrow columns that then shrink a lot).
+      var bestTxt = text, bestK = -1, seen = {};
+      var words = text.split(" ").length;
+      for (var nl = 1; nl <= Math.min(4, words); nl++) {
+        var cand = nl === 1 ? text : __psWrap(text, Math.max(1, Math.ceil(text.length / nl)));
+        if (seen[cand]) continue;
+        seen[cand] = true;
+        t.contents = cand;
+        var cb = __psB(L);
+        var ck = Math.min(box[2] / Math.max(1, cb[2] - cb[0]), box[3] / Math.max(1, cb[3] - cb[1]));
+        if (ck > bestK * 1.02) {
+          bestK = ck;
+          bestTxt = cand;
+        }
+      }
+      t.contents = bestTxt;
+      b = __psB(L);
+    }
+    for (var it = 0; it < 4; it++) {
+      var w = b[2] - b[0], h = b[3] - b[1];
+      var k = Math.min(box[2] / Math.max(1, w), box[3] / Math.max(1, h));
+      if (e.grow && it === 0 && k > 1) k = Math.min(k, e.grow);
+      else if (k >= 0.995) break;
+      var ns = Math.max(e.minSize || 6, size * k * (k < 1 ? 0.985 : 1));
+      if (Math.abs(ns - size) < 0.5) break;
+      size = ns;
+      t.size = size;
+      if (e.leading) t.leading = size * e.leading;
+      b = __psB(L);
+    }
+    var bw = b[2] - b[0], bh = b[3] - b[1];
+    var x = e.align === "center" ? box[0] + (box[2] - bw) / 2 : (e.align === "right" ? box[0] + box[2] - bw : box[0]);
+    var y = e.valign === "middle" ? box[1] + (box[3] - bh) / 2 : (e.valign === "bottom" ? box[1] + box[3] - bh : box[1]);
+    L.translate(x - b[0], y - b[1]);
+    if (b[2] - b[0] > box[2] * 1.01 || b[3] - b[1] > box[3] * 1.01) warn.push("TEXT_OVERFLOW: '" + L.name + "' does not fit its box at minSize " + (e.minSize || 6) + " px.");
+  } else if (typeof e.x === "number") {
+    var b2 = __psB(L);
+    L.translate(e.x - b2[0], (typeof e.y === "number" ? e.y : b2[1]) - b2[1]);
+  }
+  return L;
+}
+
+/** Soft blurred ellipse (glow with screen, shadow with multiply). */
+function __psSoftEllipse(doc, e) {
+  var L = doc.artLayers.add();
+  L.name = e.name || "Luz";
+  __psEllipseSelect(e.y, e.x, e.y + e.h, e.x + e.w);
+  doc.selection.fill(__psMakeSolidColor(e.color || "#FFFFFF"));
+  doc.selection.deselect();
+  L.applyGaussianBlur(Math.max(1, Math.min(1000, e.blur || Math.round(Math.min(e.w, e.h) * 0.25))));
+  L.blendMode = e.mode === "multiply" ? BlendMode.MULTIPLY : (e.mode === "normal" ? BlendMode.NORMAL : BlendMode.SCREEN);
+  return L;
+}
+
+/** Window light: parallel bars, rotated and blurred, multiplied over the scene. */
+function __psStripes(doc, e) {
+  var W = doc.width.as("px"), H = doc.height.as("px");
+  var L = doc.artLayers.add();
+  L.name = e.name || "Sombra de janela";
+  var n = e.count || 5;
+  var diag = Math.sqrt(W * W + H * H);
+  var step = (diag * 1.2) / n;
+  var bar = step * (typeof e.ratio === "number" ? e.ratio : 0.45);
+  var x0 = (W - diag * 1.2) / 2;
+  for (var i = 0; i < n; i++) {
+    var x = x0 + i * step;
+    doc.selection.select([[x, (H - diag) / 2], [x + bar, (H - diag) / 2], [x + bar, (H + diag) / 2], [x, (H + diag) / 2]], i ? SelectionType.EXTEND : SelectionType.REPLACE);
+  }
+  doc.selection.fill(__psMakeSolidColor(e.color || "#000000"));
+  doc.selection.deselect();
+  L.rotate(typeof e.angle === "number" ? e.angle : -35, AnchorPosition.MIDDLECENTER);
+  L.applyGaussianBlur(Math.max(1, e.blur || Math.round(Math.min(W, H) * 0.02)));
+  L.blendMode = BlendMode.MULTIPLY;
+  return L;
+}
+
+/** Mirror copy of a layer below it, fading out (product reflection). */
+function __psReflection(doc, e) {
+  var src = __psFindLayerByName(doc, e.layer);
+  if (!src) __mcpFail("NOT_FOUND", "No layer '" + e.layer + "' for the reflection.");
+  var b = __psB(src);
+  var R = src.duplicate(src, ElementPlacement.PLACEAFTER);
+  R.name = e.name || "Reflexo";
+  R.resize(100, -100, AnchorPosition.MIDDLECENTER);
+  var rb = __psB(R);
+  R.translate(0, b[3] + (e.gap || 0) - rb[1]);
+  // fade on a group mask: the copy may already carry the cut-out mask of the source
+  __psGroupLayerIds([R.id], (e.name || "Reflexo") + " (grupo)");
+  var G = doc.activeLayer;
+  // fade: a mask with a black-to-white gradient going up
+  var mk = new ActionDescriptor();
+  mk.putClass(charIDToTypeID("Nw  "), charIDToTypeID("Chnl"));
+  var mr = new ActionReference();
+  mr.putEnumerated(charIDToTypeID("Chnl"), charIDToTypeID("Chnl"), charIDToTypeID("Msk "));
+  mk.putReference(charIDToTypeID("At  "), mr);
+  mk.putEnumerated(charIDToTypeID("Usng"), charIDToTypeID("UsrM"), charIDToTypeID("RvlA"));
+  executeAction(charIDToTypeID("Mk  "), mk, DialogModes.NO);
+  rb = __psB(R);
+  var fadeLen = (rb[3] - rb[1]) * (e.fade || 0.45);
+  __psMaskGradient(rb[1], rb[1] + fadeLen, (rb[0] + rb[2]) / 2);
+  G.opacity = typeof e.opacity === "number" ? e.opacity : 28;
+  return G;
+}
+
+/** Linear white-to-black gradient on the active channel (mask) from y0 to y1 at x. */
+function __psMaskGradient(y0, y1, x) {
+  var c = charIDToTypeID;
+  var d = new ActionDescriptor();
+  var from = new ActionDescriptor();
+  from.putUnitDouble(c("Hrzn"), c("#Pxl"), x);
+  from.putUnitDouble(c("Vrtc"), c("#Pxl"), y0);
+  d.putObject(c("From"), c("Pnt "), from);
+  var to = new ActionDescriptor();
+  to.putUnitDouble(c("Hrzn"), c("#Pxl"), x);
+  to.putUnitDouble(c("Vrtc"), c("#Pxl"), y1);
+  d.putObject(c("T   "), c("Pnt "), to);
+  d.putEnumerated(c("Type"), c("GrdT"), c("Lnr "));
+  var g = new ActionDescriptor();
+  g.putString(c("Nm  "), "MCP fade");
+  g.putEnumerated(c("GrdF"), c("GrdF"), c("CstS"));
+  g.putDouble(c("Intr"), 4096);
+  var cl = new ActionList();
+  var cols = [[255, 0], [0, 4096]];
+  for (var i = 0; i < 2; i++) {
+    var s = new ActionDescriptor();
+    var rgb = new ActionDescriptor();
+    rgb.putDouble(c("Rd  "), cols[i][0]);
+    rgb.putDouble(c("Grn "), cols[i][0]);
+    rgb.putDouble(c("Bl  "), cols[i][0]);
+    s.putObject(c("Clr "), c("RGBC"), rgb);
+    s.putEnumerated(c("Type"), c("Clry"), c("UsrS"));
+    s.putInteger(c("Lctn"), cols[i][1]);
+    s.putInteger(c("Mdpn"), 50);
+    cl.putObject(c("Clrt"), s);
+  }
+  g.putList(c("Clrs"), cl);
+  var tl = new ActionList();
+  for (var j = 0; j < 2; j++) {
+    var t = new ActionDescriptor();
+    t.putUnitDouble(c("Opct"), c("#Prc"), 100);
+    t.putInteger(c("Lctn"), j * 4096);
+    t.putInteger(c("Mdpn"), 50);
+    tl.putObject(c("TrnS"), t);
+  }
+  g.putList(c("Trns"), tl);
+  d.putObject(c("Grad"), c("Grdn"), g);
+  executeAction(c("Grdn"), d, DialogModes.NO);
+}
+
+/** Layer mask on the active layer from the current selection. */
+function __psMaskFromSelection() {
+  var mk = new ActionDescriptor();
+  mk.putClass(charIDToTypeID("Nw  "), charIDToTypeID("Chnl"));
+  var mr = new ActionReference();
+  mr.putEnumerated(charIDToTypeID("Chnl"), charIDToTypeID("Chnl"), charIDToTypeID("Msk "));
+  mk.putReference(charIDToTypeID("At  "), mr);
+  mk.putEnumerated(charIDToTypeID("Usng"), charIDToTypeID("UsrM"), charIDToTypeID("RvlS"));
+  executeAction(charIDToTypeID("Mk  "), mk, DialogModes.NO);
+}
+
+// Largest clean rectangle covered by every layer after auto-align (the aligned frames leave transparent or
+// partial edges). Selection = intersection of all layers' transparency, stored in a temp channel; then the
+// edges of the selection box move inwards while their 1 px strip still has uncovered pixels (histogram of
+// the temp channel inside the strip). Returns [l, t, r, b] in px, or null.
+function __psCommonAreaRect(doc) {
+  var cT = charIDToTypeID;
+  var tmp = null;
+  try {
+    for (var i = 0; i < doc.layers.length; i++) {
+      doc.activeLayer = doc.layers[i];
+      var d = new ActionDescriptor();
+      var tr = new ActionReference();
+      tr.putEnumerated(cT("Chnl"), cT("Chnl"), cT("Trsp"));
+      var sr = new ActionReference();
+      sr.putProperty(cT("Chnl"), cT("fsel"));
+      if (i === 0) {
+        d.putReference(cT("null"), sr);
+        d.putReference(cT("T   "), tr);
+        executeAction(cT("setd"), d, DialogModes.NO);
+      } else {
+        d.putReference(cT("null"), tr);
+        d.putReference(cT("With"), sr);
+        executeAction(cT("Intr"), d, DialogModes.NO);
+      }
+    }
+    var b = doc.selection.bounds;
+    var l = Math.ceil(b[0].as("px")), t = Math.ceil(b[1].as("px")), r = Math.floor(b[2].as("px")), bt = Math.floor(b[3].as("px"));
+    tmp = doc.channels.add();
+    tmp.name = "mcp_area_comum";
+    doc.selection.store(tmp, SelectionType.REPLACE);
+    doc.selection.deselect();
+    var bad = function (x0, y0, x1, y1) {
+      doc.selection.select([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+      var h = tmp.histogram;
+      var n = 0, all = 0;
+      for (var k = 0; k < 256; k++) { all += h[k]; if (k < 250) n += h[k]; }
+      return all ? n / all : 0;
+    };
+    var minW = (r - l) * 0.5, minH = (bt - t) * 0.5;
+    for (var it = 0; it < 600 && r - l > minW && bt - t > minH; it++) {
+      var f = [bad(l, t, r, t + 1), bad(l, bt - 1, r, bt), bad(l, t, l + 1, bt), bad(r - 1, t, r, bt)];
+      var worst = 0;
+      for (var j = 1; j < 4; j++) if (f[j] > f[worst]) worst = j;
+      if (f[worst] <= 0) break;
+      var step = f[worst] > 0.5 ? 8 : (f[worst] > 0.1 ? 3 : 1);
+      if (worst === 0) t += step; else if (worst === 1) bt -= step; else if (worst === 2) l += step; else r -= step;
+    }
+    doc.selection.deselect();
+    return [l, t, r, bt];
+  } catch (e) {
+    try { doc.selection.deselect(); } catch (e2) {}
+    return null;
+  } finally {
+    if (tmp) { try { tmp.remove(); } catch (e3) {} }
+  }
+}
+
+function __psSelectAllLayers() {
+  var d = new ActionDescriptor();
+  var r = new ActionReference();
+  r.putEnumerated(charIDToTypeID("Lyr "), charIDToTypeID("Ordn"), charIDToTypeID("Trgt"));
+  d.putReference(charIDToTypeID("null"), r);
+  executeAction(stringIDToTypeID("selectAllLayers"), d, DialogModes.NO);
+}
+
+function __psFirstSmartObject(container) {
+  for (var i = 0; i < container.layers.length; i++) {
+    var L = container.layers[i];
+    if (L.typename === "LayerSet") {
+      var f = __psFirstSmartObject(L);
+      if (f) return f;
+    } else if (__psKindOf(L) === LayerKind.SMARTOBJECT) return L;
+  }
+  return null;
+}
+
+/** Mean luminance 0..255 of the photo in a box [l,t,r,b], with one layer hidden (the mark being placed). */
+function __psRegionLuminance(doc, box, hide) {
+  var was = hide ? hide.visible : null;
+  if (hide) hide.visible = false;
+  var R = null;
+  try {
+    R = doc.duplicate("mcp_lum", true);
+    R.crop([UnitValue(Math.round(box[0]), "px"), UnitValue(Math.round(box[1]), "px"), UnitValue(Math.round(box[2]), "px"), UnitValue(Math.round(box[3]), "px")]);
+    return __psMeanLuminance(R);
+  } catch (_eRl) {
+    return 128;
+  } finally {
+    if (R) R.close(SaveOptions.DONOTSAVECHANGES);
+    app.activeDocument = doc;
+    if (hide) hide.visible = was;
+  }
+}
+
+/** Mean luminance 0..255 of the composite (histogram of the luminosity). */
+function __psMeanLuminance(doc) {
+  try {
+    var h = doc.histogram;
+    var sum = 0, n = 0;
+    for (var i = 0; i < h.length; i++) {
+      sum += i * h[i];
+      n += h[i];
+    }
+    return n ? Math.round((sum / n) * 10) / 10 : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+/**
+ * Hides where a real photo crops the subject (a half-body portrait cut at the waist): "fade" dissolves the bottom
+ * of the subject into the background, "clip" keeps it inside a shape (e.clipTo = {shape:"ellipse"|"rect", box:[x,y,w,h]})
+ * while the part above the shape's middle may pop out. Works on a group mask, so the cut-out mask stays editable.
+ * Returns the group.
+ */
+function __psHideCut(doc, L, mb, how, e) {
+  __psGroupLayerIds([L.id], (e.name || "Imagem") + " (corte)");
+  var G = doc.activeLayer;
+  if (how === "clip") {
+    var cb = e.clipTo.box;
+    if (e.clipTo.shape === "rect") doc.selection.select([[cb[0], cb[1]], [cb[0] + cb[2], cb[1]], [cb[0] + cb[2], cb[1] + cb[3]], [cb[0], cb[1] + cb[3]]]);
+    else __psEllipseSelect(cb[1], cb[0], cb[1] + cb[3], cb[0] + cb[2]);
+    var midY = cb[1] + cb[3] / 2;
+    doc.selection.select([[0, 0], [doc.width.as("px"), 0], [doc.width.as("px"), midY], [0, midY]], SelectionType.EXTEND);
+    __psMaskFromSelection();
+    doc.selection.deselect();
+  } else {
+    var mk = new ActionDescriptor();
+    mk.putClass(charIDToTypeID("Nw  "), charIDToTypeID("Chnl"));
+    var mr = new ActionReference();
+    mr.putEnumerated(charIDToTypeID("Chnl"), charIDToTypeID("Chnl"), charIDToTypeID("Msk "));
+    mk.putReference(charIDToTypeID("At  "), mr);
+    mk.putEnumerated(charIDToTypeID("Usng"), charIDToTypeID("UsrM"), charIDToTypeID("RvlA"));
+    executeAction(charIDToTypeID("Mk  "), mk, DialogModes.NO);
+    var fadeLen = (mb[3] - mb[1]) * (typeof e.fade === "number" ? e.fade : 0.22);
+    __psMaskGradient(mb[3] - fadeLen, mb[3] - 1, (mb[0] + mb[2]) / 2);
+  }
+  return G;
+}
+
+/**
+ * Cover/contain fit that keeps the photo's subject in frame (Select Subject finds it; a face sits in its upper
+ * part, so the point kept is 35% down the subject). focus = a point from an earlier image (focus "previous") keeps
+ * a before/after pair framed the same. Returns the point used, as fractions of the layer.
+ */
+function __psFitLayerFocus(doc, L, box, mode, prev, warn, name) {
+  var b0 = __psB(L);
+  var w0 = b0[2] - b0[0], h0 = b0[3] - b0[1];
+  if (w0 <= 0 || h0 <= 0) return prev;
+  var fp = prev;
+  if (!fp) {
+    doc.activeLayer = L;
+    var sb = null;
+    var prevD = app.displayDialogs;
+    app.displayDialogs = DialogModes.NO;
+    try {
+      var ss = new ActionDescriptor();
+      ss.putBoolean(stringIDToTypeID("sampleAllLayers"), false);
+      executeAction(stringIDToTypeID("autoCutout"), ss, DialogModes.NO);
+      sb = __psSelectionBox(doc);
+    } catch (_eFc) {
+    } finally {
+      app.displayDialogs = prevD;
+      try {
+        doc.selection.deselect();
+      } catch (_eDs2) {}
+    }
+    if (sb) fp = { x: ((sb[0] + sb[2]) / 2 - b0[0]) / w0, y: (sb[1] + (sb[3] - sb[1]) * 0.35 - b0[1]) / h0 };
+    else {
+      warn.push("FOCUS: no subject found in '" + name + "'; centred.");
+      fp = { x: 0.5, y: 0.5 };
+    }
+  }
+  var k = mode === "cover" ? Math.max(box[2] / w0, box[3] / h0) : Math.min(box[2] / w0, box[3] / h0);
+  L.resize(k * 100, k * 100, AnchorPosition.MIDDLECENTER);
+  var b = __psB(L);
+  var w = b[2] - b[0], h = b[3] - b[1];
+  var px = b[0] + fp.x * w, py = b[1] + fp.y * h;
+  var dx = box[0] + box[2] / 2 - px, dy = box[1] + box[3] * 0.4 - py;
+  // keep the box covered (cover) / inside the box (contain)
+  var loX = Math.min(box[0] + box[2] - b[2], box[0] - b[0]), hiX = Math.max(box[0] + box[2] - b[2], box[0] - b[0]);
+  var loY = Math.min(box[1] + box[3] - b[3], box[1] - b[1]), hiY = Math.max(box[1] + box[3] - b[3], box[1] - b[1]);
+  dx = Math.max(loX, Math.min(hiX, dx));
+  dy = Math.max(loY, Math.min(hiY, dy));
+  L.translate(dx, dy);
+  return fp;
+}
+
+/** One page of ps.layout.build: a new document (or an open one) with the elements drawn bottom to top. */
+function __psBuildPage(pg) {
+  var warn = [];
+  var doc, fresh = null;
+  if (pg.documentName) {
+    doc = app.documents.getByName(pg.documentName);
+    app.activeDocument = doc;
+  } else {
+    doc = app.documents.add(UnitValue(pg.width, "px"), UnitValue(pg.height, "px"), pg.resolution || 72, pg.name || "mcp_pagina", NewDocumentMode.RGB, DocumentFill.TRANSPARENT);
+    fresh = doc.activeLayer;
+  }
+  var made = [];
+  var els = pg.elements || [];
+  var cutBy = {}; // image name -> edges where the photo crops the subject (a half-body portrait: ["bottom"])
+  var lastFocus = null;
+  var skipLater = []; // elements drawn before their image (a floating shadow under it) that only make sense for a whole subject
+  var docH = doc.height.as("px");
+  for (var i = 0; i < els.length; i++) {
+    var e = els[i];
+    var L = null;
+    if (doc.layers.length) doc.activeLayer = doc.layers[0];
+    if (e.skipIfCut && cutBy[e.skipIfCut === true ? "Imagem" : e.skipIfCut]) {
+      warn.push("SKIPPED: '" + (e.name || e.type) + "' left out: the photo crops the subject (a floating shadow or reflection would show the cut).");
+      continue;
+    }
+    if (e.type === "reflection" && cutBy[e.layer]) {
+      warn.push("SKIPPED: no reflection of '" + e.layer + "': the photo crops the subject at the bottom.");
+      continue;
+    }
+    try {
+      if (e.type === "solid") L = __psSolidFillLayer(doc, e.color, e.name || "Fundo");
+      else if (e.type === "gradient") L = __psGradientFillLayer(doc, e.name || "Fundo", e.from, e.to, e.style || "linear");
+      else if (e.type === "rect" || e.type === "ellipse") {
+        L = __psShapeLayer(doc, e.type === "ellipse" ? "ellipse" : (e.radius ? "rounded" : "rectangle"), [e.x, e.y, e.x + e.w, e.y + e.h], e.radius || 0, e.color || "#000000", e.name || "Forma");
+      } else if (e.type === "text") L = __psTextElement(doc, e, warn);
+      else if (e.type === "image") {
+        var frame = null;
+        if (e.clipShape) {
+          var bx = e.frame || e.box;
+          frame = __psShapeLayer(doc, e.clipShape === "ellipse" ? "ellipse" : (e.radius ? "rounded" : "rectangle"), [bx[0], bx[1], bx[0] + bx[2], bx[1] + bx[3]], e.radius || 0, e.frameColor || "#808080", (e.name || "Imagem") + " moldura");
+          if (e.fx) __psApplyFx(doc, frame, e.fx);
+        }
+        L = __psPlaceFile(doc, e.path, e.name || "Imagem");
+        var cutOk = false;
+        if (e.cutout) {
+          try {
+            __psCutout(doc, L, e.cutout === "selectSubject" ? "selectSubject" : "removeBackground");
+            cutOk = true;
+          } catch (eCut) {
+            warn.push("NO_SUBJECT: '" + (e.name || "Imagem") + "' has no clear subject to cut out; the whole photo was placed.");
+          }
+          L = doc.activeLayer;
+        }
+        if (cutOk) {
+          var mb = __psMaskBounds(doc);
+          if (mb && e.box) {
+            // A real photo usually crops the person (half-body portrait): the cut edge must not float in the layout.
+            var fullB = __psB(L);
+            var tol = Math.max(2, (fullB[3] - fullB[1]) * 0.01);
+            var edges = [];
+            if (mb[3] >= fullB[3] - tol) edges.push("bottom");
+            if (mb[0] <= fullB[0] + tol) edges.push("left");
+            if (mb[2] >= fullB[2] - tol) edges.push("right");
+            var cutBottom = edges.join(",").indexOf("bottom") >= 0;
+            if (cutBottom) cutBy[e.name || "Imagem"] = edges;
+            var bx2 = e.box;
+            var ay0 = e.align && typeof e.align.y === "number" ? e.align.y : 0.5;
+            // anchor: the cut sits on the page's bottom edge (the box grows down to it)
+            if (cutBottom && e.cutEdge === "anchor") {
+              bx2 = [e.box[0], e.box[1], e.box[2], docH - e.box[1]];
+              ay0 = 1;
+            } else if (cutBottom && e.cutEdge === "clip" && e.clipTo) {
+              // the cut goes down to the shape's edge, which then hides it
+              bx2 = [e.box[0], e.box[1], e.box[2], e.clipTo.box[1] + e.clipTo.box[3] + 4 - e.box[1]];
+              ay0 = 1;
+            }
+            // fit by the subject (the mask), not the whole photo
+            var kk = (e.fit === "cover" ? Math.max : Math.min)(bx2[2] / (mb[2] - mb[0]), bx2[3] / (mb[3] - mb[1]));
+            L.resize(kk * 100, kk * 100, AnchorPosition.MIDDLECENTER);
+            doc.activeLayer = L;
+            var mb2 = __psMaskBounds(doc) || mb;
+            var ax = e.align && typeof e.align.x === "number" ? e.align.x : 0.5;
+            L.translate(bx2[0] + (bx2[2] - (mb2[2] - mb2[0])) * ax - mb2[0], bx2[1] + (bx2[3] - (mb2[3] - mb2[1])) * ay0 - mb2[1]);
+            if (cutBottom && e.cutEdge !== "anchor") {
+              doc.activeLayer = L;
+              var mb3 = __psMaskBounds(doc) || mb2;
+              if (mb3[3] < docH - 2) {
+                var how = e.cutEdge === "clip" && e.clipTo ? "clip" : "fade";
+                L = __psHideCut(doc, L, mb3, how, e);
+                warn.push("CUT_SUBJECT: the photo crops '" + (e.name || "Imagem") + "' at the bottom; the cut was " + (how === "clip" ? "hidden inside the shape" : "faded out") + " (cutEdge 'anchor' puts it on the page edge).");
+              }
+            }
+          }
+        } else if (e.box && e.focus) {
+          lastFocus = __psFitLayerFocus(doc, L, e.box, e.fit || "cover", e.focus === "previous" ? lastFocus : null, warn, e.name || "Imagem");
+        } else if (e.box) __psFitLayer(L, e.box, e.fit || "cover", e.align && e.align.x, e.align && e.align.y);
+        if (typeof e.rotate === "number" && e.rotate) L.rotate(e.rotate, AnchorPosition.MIDDLECENTER);
+        if (frame) L.grouped = true;
+        if (e.bw) {
+          doc.activeLayer = L;
+          var bwL = __psAdjLayer((e.name || "Imagem") + " P&B", { _obj: "blackAndWhite" });
+          bwL.grouped = true;
+          made.push({ name: bwL.name, id: bwL.id });
+        }
+        if (e.fx && !frame) __psApplyFx(doc, L, e.fx);
+      } else if (e.type === "grain") L = __psGrainLayer(doc, e.name || "Granulado", e.amount || 8, e.size || 0.6, typeof e.opacity === "number" ? e.opacity : 35);
+      else if (e.type === "stripes") L = __psStripes(doc, e);
+      else if (e.type === "glow") L = __psSoftEllipse(doc, e);
+      else if (e.type === "reflection") L = __psReflection(doc, e);
+      else if (e.type === "transform") {
+        L = __psFindLayerByName(doc, e.layer);
+        if (!L) __mcpFail("NOT_FOUND", "No layer '" + e.layer + "'.");
+        if (typeof e.scale === "number") L.resize(e.scale, e.scale, AnchorPosition.MIDDLECENTER);
+        if (typeof e.rotate === "number") L.rotate(e.rotate, AnchorPosition.MIDDLECENTER);
+        if (typeof e.dx === "number" || typeof e.dy === "number") L.translate(e.dx || 0, e.dy || 0);
+        if (e.fx) __psApplyFx(doc, L, e.fx);
+        made.push({ name: L.name, id: L.id, changed: true });
+        continue;
+      } else if (e.type === "fx") {
+        L = __psFindLayerByName(doc, e.layer);
+        if (!L) __mcpFail("NOT_FOUND", "No layer '" + e.layer + "'.");
+        __psApplyFx(doc, L, e.fx || []);
+        continue;
+      } else __mcpFail("INVALID_PARAMS", "Unknown element type '" + e.type + "'.");
+      if (!L) continue;
+      if (e.fx && e.type !== "image" && e.type !== "transform") __psApplyFx(doc, L, e.fx);
+      if (typeof e.opacity === "number") L.opacity = e.opacity;
+      if (e.blendMode) L.blendMode = __psBlendMode(e.blendMode);
+      if (e.below) {
+        var ref = __psFindLayerByName(doc, e.below);
+        if (ref) L.move(ref, ElementPlacement.PLACEAFTER);
+      }
+      if (e.clip) L.grouped = true;
+      if (e.skipIfCut) skipLater.push({ layer: L, target: e.skipIfCut === true ? "Imagem" : e.skipIfCut, name: e.name || e.type });
+      made.push({ name: L.name, id: L.id });
+    } catch (err) {
+      if (e.optional) warn.push("SKIPPED: " + (e.name || e.type) + ": " + (err.message || err));
+      else throw err;
+    }
+  }
+  for (var sk = 0; sk < skipLater.length; sk++) {
+    if (!cutBy[skipLater[sk].target]) continue;
+    var skName = skipLater[sk].layer.name;
+    try {
+      skipLater[sk].layer.remove();
+      for (var mi = made.length - 1; mi >= 0; mi--) if (made[mi].name === skName) made.splice(mi, 1);
+      warn.push("SKIPPED: '" + skipLater[sk].name + "' removed: the photo crops the subject (a floating shadow would show the cut).");
+    } catch (_eSk) {}
+  }
+  if (fresh) {
+    try {
+      var fb = __psB(fresh);
+      if (fb[2] - fb[0] <= 0) fresh.remove();
+    } catch (_eFr) {}
+  }
+  var res = { document: doc.name, layers: made, warnings: warn, file: null, psd: null };
+  if (pg.outputPath || pg.psdPath) {
+    var o = __psRecipeWrite(doc, { outputPath: pg.outputPath, psdPath: pg.psdPath, format: pg.format || "png", quality: pg.quality, maxKB: pg.maxKB }, warn, pg.transparent === true);
+    res.file = o.file;
+    res.psd = o.psd;
+  }
+  if (pg.close && (pg.outputPath || pg.psdPath)) {
+    doc.close(SaveOptions.DONOTSAVECHANGES);
+    res.document = null;
+  }
+  return res;
+}
+
 function __psDispatch(action, params, _options) {
   if (action === "adobe.ping") {
     return { pong: true, app: "photoshop", version: String(app.version), documents: app.documents.length };
+  }
+  if (action === "adobe.history") {
+    // jradb_history: list / undo / redo / revertTo on the app's own history (sent without an undo wrapper).
+    var hOp = params.operation || "list";
+    var hSteps = Math.max(1, Math.min(50, Number(params.steps) || 1));
+    if (app.documents.length === 0) __mcpFail("NO_DOCUMENT", "No open Photoshop document.");
+    var hDoc = app.activeDocument;
+    var hStates = hDoc.historyStates;
+    var hCur = -1;
+    var hActive = hDoc.activeHistoryState;
+    for (var hi = 0; hi < hStates.length; hi++) {
+      if (hStates[hi] == hActive) hCur = hi;
+    }
+    if (hCur < 0) {
+      for (var hj = hStates.length - 1; hj >= 0; hj--) {
+        if (hStates[hj].name === hActive.name) {
+          hCur = hj;
+          break;
+        }
+      }
+    }
+    var hTarget = hCur;
+    if (hOp === "undo") hTarget = Math.max(0, hCur - hSteps);
+    else if (hOp === "redo") hTarget = Math.min(hStates.length - 1, hCur + hSteps);
+    else if (hOp === "revertTo") {
+      if (typeof params.index === "number") hTarget = params.index;
+      else if (params.name) {
+        hTarget = -1;
+        for (var hk = hStates.length - 1; hk >= 0; hk--) {
+          if (hStates[hk].name === params.name) {
+            hTarget = hk;
+            break;
+          }
+        }
+      }
+      if (hTarget < 0 || hTarget >= hStates.length) __mcpFail("INVALID_PARAMS", "No history state " + (params.name ? "'" + params.name + "'" : String(params.index)) + ". Use operation 'list'.");
+    }
+    if (hTarget !== hCur) hDoc.activeHistoryState = hStates[hTarget];
+    var hList = [];
+    var hFrom = Math.max(0, hStates.length - 40);
+    for (var hl = hFrom; hl < hStates.length; hl++) {
+      hList.push({ index: hl, name: hStates[hl].name, snapshot: !!hStates[hl].snapshot, current: hl === hTarget });
+    }
+    return {
+      app: "photoshop",
+      document: hDoc.name,
+      operation: hOp,
+      moved: hTarget - hCur,
+      currentIndex: hTarget,
+      current: hStates[hTarget].name,
+      total: hStates.length,
+      states: hList,
+      note: hTarget < hStates.length - 1 ? "States after the current one are still redoable until the next edit replaces them." : undefined
+    };
   }
   if (action === "adobe.checkpoint") {
     if (app.documents.length === 0) throw new Error("No open Photoshop document to checkpoint.");
@@ -2357,6 +3041,910 @@ function __psDispatch(action, params, _options) {
     return { id: lyrT.id, name: lyrT.name, text: String(tiE.contents), updated: true };
   }
 
+  if (action === "ps.layer.extra") {
+    // Phase 2 basics that used to need a script: arrange, merge, clipping mask, lock, fit to canvas, fade mask,
+    // apply mask and the auto corrections. Runs in ExtendScript (CEP, COM, or the UXP panel in hybrid mode).
+    var docX = __psRequireDoc();
+    var opX = params.operation;
+    var cTX = function (s) { return charIDToTypeID(s); };
+    if (opX === "mergeVisible") {
+      docX.mergeVisibleLayers();
+      return { operation: opX, name: docX.activeLayer.name, id: docX.activeLayer.id };
+    }
+    var lyX = __psTargetLayer(docX, params);
+    var wasVisX = lyX.visible;
+    var selX = function () {
+      docX.activeLayer = lyX;
+      if (!wasVisX) lyX.visible = false;
+    };
+    var posX = function (l) {
+      var sib = l.parent.layers;
+      for (var pi = 0; pi < sib.length; pi++) if (sib[pi].id === l.id) return pi;
+      return -1;
+    };
+    if (opX === "arrange") {
+      if (typeof params.index === "number") {
+        var sibs = lyX.parent.layers;
+        var toIdx = Math.max(0, Math.min(sibs.length - 1, Math.round(params.index)));
+        var fromIdx = posX(lyX);
+        if (toIdx !== fromIdx) lyX.move(sibs[toIdx], toIdx < fromIdx ? ElementPlacement.PLACEBEFORE : ElementPlacement.PLACEAFTER);
+      } else {
+        var whereX = { bringToFront: "Frnt", bringForward: "Nxt ", sendBackward: "Prvs", sendToBack: "Back" }[params.arrange || ""];
+        if (!whereX) __mcpFail("INVALID_PARAMS", "arrange needs arrange (bringToFront, bringForward, sendBackward, sendToBack) or index (0 = top of its group).");
+        selX();
+        var dMv = new ActionDescriptor();
+        var rMv = new ActionReference();
+        rMv.putEnumerated(cTX("Lyr "), cTX("Ordn"), cTX("Trgt"));
+        dMv.putReference(cTX("null"), rMv);
+        var rTo = new ActionReference();
+        rTo.putEnumerated(cTX("Lyr "), cTX("Ordn"), cTX(whereX));
+        dMv.putReference(cTX("T   "), rTo);
+        executeAction(cTX("move"), dMv, DialogModes.NO);
+        lyX = docX.activeLayer;
+      }
+      return { operation: opX, name: lyX.name, id: lyX.id, index: posX(lyX), of: lyX.parent.layers.length, container: lyX.parent === docX ? "(top)" : lyX.parent.name };
+    }
+    if (opX === "mergeDown") {
+      selX();
+      var mergedX = lyX.merge();
+      return { operation: opX, name: mergedX.name, id: mergedX.id };
+    }
+    if (opX === "clip" || opX === "unclip") {
+      if (lyX.typename !== "ArtLayer") __mcpFail("INVALID_PARAMS", "Only a layer (not a group) can be clipped; clip the group's top layer or use a mask.");
+      lyX.grouped = opX === "clip";
+      return { operation: opX, name: lyX.name, id: lyX.id, clipped: lyX.grouped };
+    }
+    if (opX === "lock") {
+      var lk = params.lock || "all";
+      if (lk === "none") {
+        lyX.allLocked = false;
+        if (lyX.typename === "ArtLayer") {
+          lyX.positionLocked = false;
+          lyX.pixelsLocked = false;
+          lyX.transparentPixelsLocked = false;
+        }
+      } else if (lk === "all") lyX.allLocked = true;
+      else if (lyX.typename !== "ArtLayer") __mcpFail("INVALID_PARAMS", "Groups can only be locked with lock: 'all' or 'none'.");
+      else if (lk === "position") lyX.positionLocked = true;
+      else if (lk === "pixels") lyX.pixelsLocked = true;
+      else if (lk === "transparency") lyX.transparentPixelsLocked = true;
+      else __mcpFail("INVALID_PARAMS", "lock: all, position, pixels, transparency or none.");
+      var lockOut = { operation: opX, name: lyX.name, id: lyX.id, allLocked: lyX.allLocked };
+      if (lyX.typename === "ArtLayer") {
+        lockOut.positionLocked = lyX.positionLocked;
+        lockOut.pixelsLocked = lyX.pixelsLocked;
+        lockOut.transparentPixelsLocked = lyX.transparentPixelsLocked;
+      }
+      return lockOut;
+    }
+    if (opX === "fitToCanvas") {
+      if (lyX.isBackgroundLayer) __mcpFail("INVALID_PARAMS", "The Background layer already fills the canvas.");
+      var bX = lyX.bounds;
+      var lw = bX[2].as("px") - bX[0].as("px");
+      var lh = bX[3].as("px") - bX[1].as("px");
+      if (lw <= 0 || lh <= 0) __mcpFail("INVALID_PARAMS", "Layer '" + lyX.name + "' is empty.");
+      var cw = docX.width.as("px");
+      var ch = docX.height.as("px");
+      var fitX = params.fit || "contain";
+      var sx = cw / lw;
+      var sy = ch / lh;
+      if (fitX === "contain") sx = sy = Math.min(sx, sy);
+      else if (fitX === "cover") sx = sy = Math.max(sx, sy);
+      else if (fitX !== "stretch") __mcpFail("INVALID_PARAMS", "fit: contain, cover or stretch.");
+      lyX.resize(sx * 100, sy * 100, AnchorPosition.MIDDLECENTER);
+      var b2 = lyX.bounds;
+      lyX.translate(cw / 2 - (b2[0].as("px") + b2[2].as("px")) / 2, ch / 2 - (b2[1].as("px") + b2[3].as("px")) / 2);
+      var b3 = lyX.bounds;
+      return { operation: opX, fit: fitX, name: lyX.name, id: lyX.id, scalePercent: [Math.round(sx * 1000) / 10, Math.round(sy * 1000) / 10], bounds: [b3[0].as("px"), b3[1].as("px"), b3[2].as("px"), b3[3].as("px")] };
+    }
+    if (opX === "fadeMask" || opX === "applyMask") {
+      selX();
+      var hasMaskX = __psHasUserMask();
+      var selMask = function () {
+        var rS = new ActionReference();
+        rS.putEnumerated(cTX("Chnl"), cTX("Chnl"), cTX("Msk "));
+        var dS = new ActionDescriptor();
+        dS.putReference(cTX("null"), rS);
+        dS.putBoolean(cTX("MkVs"), false);
+        executeAction(cTX("slct"), dS, DialogModes.NO);
+      };
+      if (opX === "applyMask") {
+        if (!hasMaskX) __mcpFail("INVALID_PARAMS", "Layer '" + lyX.name + "' has no layer mask.");
+        if (lyX.typename !== "ArtLayer" || __psKindOf(lyX) === LayerKind.SMARTOBJECT || __psKindOf(lyX) === LayerKind.TEXT) __mcpFail("INVALID_PARAMS", "Apply the mask only on a pixel layer (rasterize it first); on a Smart Object or text the mask stays editable.");
+        selMask();
+        var rA = new ActionReference();
+        rA.putEnumerated(cTX("Chnl"), cTX("Ordn"), cTX("Trgt"));
+        var dA = new ActionDescriptor();
+        dA.putReference(cTX("null"), rA);
+        dA.putBoolean(cTX("Aply"), true);
+        executeAction(cTX("Dlt "), dA, DialogModes.NO);
+        return { operation: opX, name: lyX.name, id: lyX.id, applied: true };
+      }
+      try {
+        docX.selection.deselect();
+      } catch (_eDs) {}
+      if (!hasMaskX) {
+        var dN = new ActionDescriptor();
+        dN.putClass(cTX("Nw  "), cTX("Chnl"));
+        var rN = new ActionReference();
+        rN.putEnumerated(cTX("Chnl"), cTX("Chnl"), cTX("Msk "));
+        dN.putReference(cTX("At  "), rN);
+        dN.putEnumerated(cTX("Usng"), cTX("UsrM"), cTX("RvlA"));
+        executeAction(cTX("Mk  "), dN, DialogModes.NO);
+      } else selMask();
+      var fb = lyX.bounds;
+      var fl = fb[0].as("px"), ft = fb[1].as("px"), fr = fb[2].as("px"), fbt = fb[3].as("px");
+      var fTo = params.fadeTo || "bottom";
+      var fStart = Math.max(0, Math.min(99, typeof params.start === "number" ? params.start : 50)) / 100;
+      var p1, p2;
+      if (fTo === "bottom") { p1 = [(fl + fr) / 2, ft + (fbt - ft) * fStart]; p2 = [(fl + fr) / 2, fbt]; }
+      else if (fTo === "top") { p1 = [(fl + fr) / 2, fbt - (fbt - ft) * fStart]; p2 = [(fl + fr) / 2, ft]; }
+      else if (fTo === "right") { p1 = [fl + (fr - fl) * fStart, (ft + fbt) / 2]; p2 = [fr, (ft + fbt) / 2]; }
+      else if (fTo === "left") { p1 = [fr - (fr - fl) * fStart, (ft + fbt) / 2]; p2 = [fl, (ft + fbt) / 2]; }
+      else __mcpFail("INVALID_PARAMS", "fadeTo: bottom, top, left or right.");
+      var gr = new ActionDescriptor();
+      gr.putString(cTX("Nm  "), "MCP fade");
+      gr.putEnumerated(cTX("GrdF"), cTX("GrdF"), cTX("CstS"));
+      gr.putDouble(cTX("Intr"), 4096);
+      var gcl = new ActionList();
+      var gStop = function (gray, loc) {
+        var s = new ActionDescriptor();
+        var c = new ActionDescriptor();
+        c.putDouble(cTX("Rd  "), gray);
+        c.putDouble(cTX("Grn "), gray);
+        c.putDouble(cTX("Bl  "), gray);
+        s.putObject(cTX("Clr "), cTX("RGBC"), c);
+        s.putEnumerated(cTX("Type"), cTX("Clry"), cTX("UsrS"));
+        s.putInteger(cTX("Lctn"), loc);
+        s.putInteger(cTX("Mdpn"), 50);
+        gcl.putObject(cTX("Clrt"), s);
+      };
+      gStop(255, 0);
+      gStop(0, 4096);
+      gr.putList(cTX("Clrs"), gcl);
+      var gtl = new ActionList();
+      var tStop = function (loc) {
+        var t = new ActionDescriptor();
+        t.putUnitDouble(cTX("Opct"), cTX("#Prc"), 100);
+        t.putInteger(cTX("Lctn"), loc);
+        t.putInteger(cTX("Mdpn"), 50);
+        gtl.putObject(cTX("TrnS"), t);
+      };
+      tStop(0);
+      tStop(4096);
+      gr.putList(cTX("Trns"), gtl);
+      var dG = new ActionDescriptor();
+      var gFrom = new ActionDescriptor();
+      gFrom.putUnitDouble(cTX("Hrzn"), cTX("#Pxl"), p1[0]);
+      gFrom.putUnitDouble(cTX("Vrtc"), cTX("#Pxl"), p1[1]);
+      dG.putObject(cTX("From"), cTX("Pnt "), gFrom);
+      var gTo = new ActionDescriptor();
+      gTo.putUnitDouble(cTX("Hrzn"), cTX("#Pxl"), p2[0]);
+      gTo.putUnitDouble(cTX("Vrtc"), cTX("#Pxl"), p2[1]);
+      dG.putObject(cTX("T   "), cTX("Pnt "), gTo);
+      dG.putEnumerated(cTX("Type"), cTX("GrdT"), cTX("Lnr "));
+      dG.putBoolean(cTX("Dthr"), true);
+      dG.putBoolean(cTX("UsMs"), true);
+      dG.putObject(cTX("Grad"), cTX("Grdn"), gr);
+      executeAction(cTX("Grdn"), dG, DialogModes.NO);
+      docX.activeLayer = lyX;
+      if (!wasVisX) lyX.visible = false;
+      return { operation: opX, name: lyX.name, id: lyX.id, fadeTo: fTo, startPercent: Math.round(fStart * 100), from: p1, to: p2, newMask: !hasMaskX };
+    }
+    if (opX === "autoTone" || opX === "autoContrast" || opX === "autoColor") {
+      if (lyX.typename !== "ArtLayer" || __psKindOf(lyX) !== LayerKind.NORMAL) __mcpFail("INVALID_PARAMS", "Auto corrections need a pixel layer; on a Smart Object use ps_adjustment_layer (levels/curves) or ps_apply_filter.");
+      selX();
+      if (opX === "autoTone") lyX.autoLevels();
+      else if (opX === "autoContrast") lyX.autoContrast();
+      else {
+        var dAc = new ActionDescriptor();
+        dAc.putBoolean(stringIDToTypeID("autoBlackWhite"), true);
+        dAc.putBoolean(stringIDToTypeID("autoNeutrals"), true);
+        executeAction(cTX("Lvls"), dAc, DialogModes.NO);
+      }
+      return { operation: opX, name: lyX.name, id: lyX.id };
+    }
+    __mcpFail("INVALID_PARAMS", "Unknown operation '" + opX + "'.");
+  }
+
+  if (action === "ps.selection.bounds") {
+    var docSb = __psRequireDoc();
+    var sbB = null;
+    try {
+      sbB = docSb.selection.bounds;
+    } catch (_eSb) {
+      sbB = null;
+    }
+    if (!sbB) return { hasSelection: false };
+    var sl = sbB[0].as("px"), st = sbB[1].as("px"), sr = sbB[2].as("px"), sbm = sbB[3].as("px");
+    return { hasSelection: true, left: sl, top: st, right: sr, bottom: sbm, width: sr - sl, height: sbm - st };
+  }
+
+  if (action === "ps.doc.close") {
+    var docC = __psRequireDoc();
+    var cName = docC.name;
+    if (params.save !== true && params.discardChanges !== true && docC.saved === false) {
+      __mcpFail("UNSAVED_CHANGES", "'" + cName + "' has unsaved changes. Pass save: true to save, or discardChanges: true to close without saving.");
+    }
+    if (params.save === true) {
+      var hasPath = true;
+      try {
+        docC.fullName;
+      } catch (_eFn) {
+        hasPath = false;
+      }
+      if (!hasPath) __mcpFail("INVALID_PARAMS", "'" + cName + "' was never saved: save it first with ps_save_document filePath, then close.");
+      docC.close(SaveOptions.SAVECHANGES);
+    } else docC.close(SaveOptions.DONOTSAVECHANGES);
+    return { closed: true, document: cName, saved: params.save === true, open: app.documents.length };
+  }
+
+  if (action === "ps.layer.lut") {
+    var docL = __psRequireDoc();
+    var lutFile = new File(params.lutPath);
+    if (!lutFile.exists) __mcpFail("FILE_NOT_FOUND", "LUT file not found: " + params.lutPath);
+    var lutName = decodeURI(lutFile.name);
+    if (!/\.(cube|3dl|look|csp)$/i.test(lutName)) __mcpFail("INVALID_PARAMS", "LUT must be .cube, .3dl, .look or .csp.");
+    if (typeof params.layerId === "number" || params.layerName) docL.activeLayer = __psTargetLayer(docL, params);
+    lutFile.encoding = "BINARY";
+    lutFile.open("r");
+    var lutData = lutFile.read();
+    lutFile.close();
+    var cTL = function (s) { return charIDToTypeID(s); };
+    var sTL = function (s) { return stringIDToTypeID(s); };
+    var dMk = new ActionDescriptor();
+    var rMk = new ActionReference();
+    rMk.putClass(cTL("AdjL"));
+    dMk.putReference(cTL("null"), rMk);
+    var uMk = new ActionDescriptor();
+    uMk.putString(cTL("Nm  "), params.name || lutName.replace(/\.[^.]+$/, ""));
+    if (params.clipToBelow) uMk.putBoolean(cTL("Grup"), true);
+    uMk.putObject(cTL("Type"), sTL("colorLookup"), new ActionDescriptor());
+    dMk.putObject(cTL("Usng"), cTL("AdjL"), uMk);
+    executeAction(cTL("Mk  "), dMk, DialogModes.NO);
+    var dSet = new ActionDescriptor();
+    var rSet = new ActionReference();
+    rSet.putEnumerated(cTL("AdjL"), cTL("Ordn"), cTL("Trgt"));
+    dSet.putReference(cTL("null"), rSet);
+    var tSet = new ActionDescriptor();
+    tSet.putEnumerated(sTL("lookupType"), sTL("colorLookupType"), sTL("3DLUT"));
+    tSet.putString(cTL("Nm  "), lutName);
+    tSet.putData(sTL("LUT3DFileData"), lutData);
+    tSet.putString(sTL("LUT3DFileName"), lutName);
+    dSet.putObject(cTL("T   "), sTL("colorLookup"), tSet);
+    executeAction(cTL("setd"), dSet, DialogModes.NO);
+    var lutLayer = docL.activeLayer;
+    if (typeof params.opacity === "number") lutLayer.opacity = params.opacity;
+    return { name: lutLayer.name, id: lutLayer.id, lut: lutName, bytes: lutData.length };
+  }
+
+  if (action === "ps.text.ranges") {
+    // Style parts of one text layer (colour, font, size, faux bold, tracking) through textStyleRange.
+    var docR = __psRequireDoc();
+    var lyR = __psTargetLayer(docR, params);
+    if (__psKindOf(lyR) !== LayerKind.TEXT) __mcpFail("INVALID_PARAMS", "Layer '" + lyR.name + "' is not a text layer.");
+    var visR = lyR.visible;
+    docR.activeLayer = lyR;
+    if (!visR) lyR.visible = false;
+    var cTR = function (s) { return charIDToTypeID(s); };
+    var sTR = function (s) { return stringIDToTypeID(s); };
+    var refR = new ActionReference();
+    refR.putEnumerated(cTR("Lyr "), cTR("Ordn"), cTR("Trgt"));
+    var tk = executeActionGet(refR).getObjectValue(cTR("Txt "));
+    var content = tk.getString(cTR("Txt "));
+    var oldList = tk.getList(cTR("Txtt"));
+    var baseStyle = oldList.getObjectValue(0).getObjectValue(cTR("TxtS"));
+    var spans = [];
+    for (var ri = 0; ri < params.ranges.length; ri++) {
+      var rg = params.ranges[ri];
+      var a = rg.start, b = rg.end;
+      if (typeof rg.text === "string") {
+        var occ = Math.max(1, rg.occurrence || 1);
+        var at = -1;
+        for (var oc = 0; oc < occ; oc++) {
+          at = content.indexOf(rg.text.replace(/\r?\n/g, "\r"), at + 1);
+          if (at < 0) break;
+        }
+        if (at < 0) __mcpFail("INVALID_PARAMS", "Text '" + rg.text + "' (occurrence " + occ + ") not found in layer '" + lyR.name + "'.");
+        a = at;
+        b = at + rg.text.length;
+      }
+      if (typeof a !== "number" || typeof b !== "number" || a < 0 || b > content.length || b <= a) __mcpFail("INVALID_PARAMS", "Range " + ri + " needs text, or start < end within 0.." + content.length + ".");
+      spans.push({ a: a, b: b, r: rg });
+    }
+    spans.sort(function (x, y) { return x.a - y.a; });
+    for (var so = 1; so < spans.length; so++) if (spans[so].a < spans[so - 1].b) __mcpFail("INVALID_PARAMS", "Ranges overlap; give separate parts.");
+    var cloneR = function (d) {
+      var c = new ActionDescriptor();
+      c.fromStream(d.toStream());
+      return c;
+    };
+    var styled = function (r) {
+      var s = cloneR(baseStyle);
+      if (r.color) {
+        var hx = __psHexRgb(typeof r.color === "string" ? r.color : null, [0, 0, 0]);
+        var rgbR = typeof r.color === "object" ? [r.color.r, r.color.g, r.color.b] : [hx.red, hx.grain, hx.blue];
+        var cR = new ActionDescriptor();
+        cR.putDouble(cTR("Rd  "), rgbR[0]);
+        cR.putDouble(cTR("Grn "), rgbR[1]);
+        cR.putDouble(cTR("Bl  "), rgbR[2]);
+        s.putObject(cTR("Clr "), cTR("RGBC"), cR);
+      }
+      if (r.font) s.putString(sTR("fontPostScriptName"), r.font);
+      if (typeof r.size === "number") {
+        s.putUnitDouble(cTR("Sz  "), cTR("#Pnt"), r.size);
+        if (s.hasKey(sTR("impliedFontSize"))) s.erase(sTR("impliedFontSize"));
+      }
+      if (typeof r.bold === "boolean") s.putBoolean(sTR("syntheticBold"), r.bold);
+      if (typeof r.italic === "boolean") s.putBoolean(sTR("syntheticItalic"), r.italic);
+      if (typeof r.tracking === "number") s.putInteger(sTR("tracking"), r.tracking);
+      if (typeof r.underline === "boolean") s.putEnumerated(sTR("underline"), sTR("underline"), sTR(r.underline ? "underlineOnLeftInVertical" : "underlineOff"));
+      return s;
+    };
+    var newList = new ActionList();
+    var pushSeg = function (a, b, style) {
+      if (b <= a) return;
+      var seg = new ActionDescriptor();
+      seg.putInteger(cTR("From"), a);
+      seg.putInteger(cTR("T   "), b);
+      seg.putObject(cTR("TxtS"), cTR("TxtS"), style);
+      newList.putObject(cTR("Txtt"), seg);
+    };
+    var cursor = 0;
+    for (var sp = 0; sp < spans.length; sp++) {
+      pushSeg(cursor, spans[sp].a, cloneR(baseStyle));
+      pushSeg(spans[sp].a, spans[sp].b, styled(spans[sp].r));
+      cursor = spans[sp].b;
+    }
+    pushSeg(cursor, content.length + 1, cloneR(baseStyle));
+    tk.putList(cTR("Txtt"), newList);
+    var dR = new ActionDescriptor();
+    var rR = new ActionReference();
+    rR.putEnumerated(cTR("TxLr"), cTR("Ordn"), cTR("Trgt"));
+    dR.putReference(cTR("null"), rR);
+    dR.putObject(cTR("T   "), cTR("TxLr"), tk);
+    executeAction(cTR("setd"), dR, DialogModes.NO);
+    var outSpans = [];
+    for (var os = 0; os < spans.length; os++) outSpans.push({ start: spans[os].a, end: spans[os].b, text: content.substring(spans[os].a, spans[os].b) });
+    return { name: lyR.name, id: lyR.id, ranges: outSpans };
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Fase 2 (18/12/2026): generic page builder used by the poster, marketplace, before/after, app-screen and scene
+  // recipes (the TypeScript side plans the layout, this only draws it), plus sticker, ID photo, image stack and the
+  // folder batches (watermark, mockup). Every layer stays editable; source files are never saved.
+  // ---------------------------------------------------------------------------------------------------------------
+  if (action === "ps.layout.build") {
+    var pagesLB = params.pages || [];
+    if (!pagesLB.length) __mcpFail("INVALID_PARAMS", "No pages.");
+    var prevUnitsLB = app.preferences.rulerUnits, prevTypeLB = app.preferences.typeUnits;
+    app.preferences.rulerUnits = Units.PIXELS;
+    app.preferences.typeUnits = TypeUnits.PIXELS;
+    var outLB = [];
+    try {
+      for (var pg = 0; pg < pagesLB.length; pg++) outLB.push(__psBuildPage(pagesLB[pg]));
+    } finally {
+      app.preferences.rulerUnits = prevUnitsLB;
+      app.preferences.typeUnits = prevTypeLB;
+    }
+    return { pages: outLB };
+  }
+
+  if (action === "ps.recipe.sticker") {
+    var srcSt = __psRecipeSource(params);
+    var prevUnitsSt = app.preferences.rulerUnits;
+    app.preferences.rulerUnits = Units.PIXELS;
+    var warnSt = [];
+    var CS = null;
+    try {
+      var baseSt = String(srcSt.doc.name).replace(/\.[^.]+$/, "");
+      CS = srcSt.doc.duplicate(params.documentTitle || baseSt + "_adesivo", false);
+      app.activeDocument = CS;
+      // a camera photo (24 MP) would make a 30 MP sticker: work at the sticker's size (faster cut-out too)
+      var maxSt = typeof params.maxSide === "number" ? params.maxSide : 2000;
+      var w0St = CS.width.as("px"), h0St = CS.height.as("px");
+      if (maxSt > 0 && Math.max(w0St, h0St) > maxSt) {
+        var kSt = maxSt / Math.max(w0St, h0St);
+        CS.resizeImage(UnitValue(Math.round(w0St * kSt), "px"), UnitValue(Math.round(h0St * kSt), "px"), CS.resolution, ResampleMethod.BICUBICSHARPER);
+      }
+      var LS = __psSingleLayer(CS);
+      var hadAlphaSt = __psHasTransparency(CS);
+      var cutSt = "none";
+      var cm = params.cutout || "auto";
+      if (cm === "yes" || (cm === "auto" && !hadAlphaSt)) cutSt = __psCutout(CS, LS, params.method);
+      LS = CS.activeLayer;
+      var sbS = cutSt === "none" ? __psTransparencyBounds(CS) : __psMaskBounds(CS);
+      if (!sbS) __mcpFail("NO_SUBJECT", "Nothing to turn into a sticker (empty cut-out). Try method 'selectSubject' or a PNG with transparency and cutout 'no'.");
+      var swS = sbS[2] - sbS[0], shS = sbS[3] - sbS[1];
+      var border = typeof params.border === "number" ? params.border : Math.max(4, Math.round(Math.max(swS, shS) * 0.035));
+      var padS = Math.round(border * 3 + Math.max(swS, shS) * 0.04);
+      CS.crop([UnitValue(sbS[0], "px"), UnitValue(sbS[1], "px"), UnitValue(sbS[2], "px"), UnitValue(sbS[3], "px")]);
+      CS.resizeCanvas(UnitValue(swS + padS * 2, "px"), UnitValue(shS + padS * 2, "px"), AnchorPosition.MIDDLECENTER);
+      CS.activeLayer = LS;
+      __psLoadChannelSelection(cutSt === "none" ? "Trsp" : "Msk ");
+      CS.selection.expand(UnitValue(border, "px"));
+      var smooth = Math.max(1, Math.min(100, Math.round(border * (typeof params.roundness === "number" ? params.roundness : 0.8))));
+      CS.selection.smooth(smooth);
+      var bordL = CS.artLayers.add();
+      bordL.name = "Borda";
+      CS.selection.fill(__psMakeSolidColor(params.borderColor || "#FFFFFF"));
+      CS.selection.deselect();
+      bordL.move(LS, ElementPlacement.PLACEAFTER);
+      var subj = __psToSmartObject(CS, LS);
+      subj.name = "Adesivo";
+      if (params.shadow !== false) {
+        __psApplyFx(CS, bordL, [{ type: "dropShadow", opacity: typeof params.shadowOpacity === "number" ? params.shadowOpacity : 30, distance: Math.round(border * 0.7), size: Math.round(border * 1.6), angle: 120 }]);
+      }
+      if (typeof params.rotate === "number" && params.rotate !== 0) {
+        __psGroupLayerIds([subj.id, bordL.id], "Adesivo");
+        var gS = CS.activeLayer;
+        gS.rotate(params.rotate, AnchorPosition.MIDDLECENTER);
+        CS.revealAll();
+      }
+      var outSt = __psRecipeWrite(CS, params, warnSt, true);
+      var docNameSt = CS.name;
+      if (params.closeAfter && params.outputPath) {
+        CS.close(SaveOptions.DONOTSAVECHANGES);
+        docNameSt = null;
+      }
+      CS = null;
+      return { document: docNameSt, source: srcSt.doc.name, cutout: cutSt, border: border, smooth: smooth, size: [swS + padS * 2, shS + padS * 2], layers: ["Adesivo", "Borda"], file: outSt.file, psd: outSt.psd, warnings: warnSt };
+    } catch (eSt) {
+      if (CS) {
+        try {
+          CS.close(SaveOptions.DONOTSAVECHANGES);
+        } catch (_eCs2) {}
+      }
+      throw eSt;
+    } finally {
+      app.preferences.rulerUnits = prevUnitsSt;
+      __psRecipeCloseSource(srcSt);
+    }
+  }
+
+  if (action === "ps.recipe.idPhoto") {
+    var prevUnitsId = app.preferences.rulerUnits;
+    app.preferences.rulerUnits = Units.PIXELS;
+    try {
+      if (params.stage === "measure") {
+        var srcId = __psRecipeSource(params);
+        var CI = null;
+        try {
+          var baseId = String(srcId.doc.name).replace(/\.[^.]+$/, "");
+          CI = srcId.doc.duplicate(baseId + "_foto_doc", false);
+          app.activeDocument = CI;
+          var LI = __psSingleLayer(CI);
+          var cutId = __psHasTransparency(CI) ? "none" : __psCutout(CI, LI, params.method);
+          var sbI = cutId === "none" ? __psTransparencyBounds(CI) : __psMaskBounds(CI);
+          if (!sbI) __mcpFail("NO_SUBJECT", "No person found in the photo.");
+          var rowsI = [];
+          var nRows = Math.max(20, Math.min(160, params.rows || 90));
+          var stepI = (sbI[3] - sbI[1]) / nRows;
+          var W0 = CI.width.as("px");
+          for (var ri = 0; ri < nRows; ri++) {
+            var yI = Math.round(sbI[1] + ri * stepI + stepI / 2);
+            __psLoadChannelSelection(cutId === "none" ? "Trsp" : "Msk ");
+            CI.selection.select([[0, yI], [W0, yI], [W0, yI + 1], [0, yI + 1]], SelectionType.INTERSECT);
+            var bxI = __psSelectionBox(CI);
+            rowsI.push(bxI ? [yI, Math.round(bxI[0]), Math.round(bxI[2])] : [yI, 0, 0]);
+          }
+          CI.selection.deselect();
+          var nameCI = CI.name;
+          CI = null;
+          return { document: nameCI, source: srcId.doc.name, cutout: cutId, subject: sbI, rows: rowsI, size: [W0, srcId.doc.height.as("px")] };
+        } catch (eId) {
+          if (CI) {
+            try {
+              CI.close(SaveOptions.DONOTSAVECHANGES);
+            } catch (_eCi) {}
+          }
+          throw eId;
+        } finally {
+          __psRecipeCloseSource(srcId);
+        }
+      }
+      if (params.stage === "check") {
+        // A picture for the agent to check the estimate on: the head region of the working copy with the crown (red)
+        // and chin (blue) lines and grey ticks labelled with their y in source px (a real photo's chin cannot be
+        // read from the outline reliably: a beard or a neck as wide as the jaw hides it).
+        var WK = app.documents.getByName(params.documentName);
+        var CK = WK.duplicate("mcp_id_check", true);
+        try {
+          app.activeDocument = CK;
+          var hh = Math.max(50, params.chin - params.crown);
+          var rt = Math.max(0, Math.round(params.crown - hh * 0.35)), rb = Math.min(CK.height.as("px"), Math.round(params.chin + hh * 0.55));
+          var rl = Math.max(0, Math.round(params.centerX - hh * 0.95)), rr = Math.min(CK.width.as("px"), Math.round(params.centerX + hh * 0.95));
+          var bgK = __psSolidFillLayer(CK, "#FFFFFF", "Fundo");
+          bgK.move(CK.layers[CK.layers.length - 1], ElementPlacement.PLACEAFTER);
+          CK.flatten();
+          CK.crop([UnitValue(rl, "px"), UnitValue(rt, "px"), UnitValue(rr, "px"), UnitValue(rb, "px")]);
+          var kK = 900 / (rb - rt);
+          CK.resizeImage(UnitValue(Math.round((rr - rl) * kK), "px"), UnitValue(900, "px"), 72, ResampleMethod.BICUBIC);
+          var wK = CK.width.as("px");
+          var lineAt = function (ySrc, hex, thick, label) {
+            var y = Math.round((ySrc - rt) * kK);
+            CK.selection.select([[0, y], [wK, y], [wK, y + thick], [0, y + thick]]);
+            var Lk = CK.artLayers.add();
+            CK.selection.fill(__psMakeSolidColor(hex));
+            CK.selection.deselect();
+            if (label) {
+              var T = CK.artLayers.add();
+              T.kind = LayerKind.TEXT;
+              T.textItem.contents = label;
+              T.textItem.size = 14;
+              T.textItem.color = __psMakeSolidColor(hex);
+              T.textItem.position = [4, Math.max(14, y - 3)];
+            }
+            return Lk;
+          };
+          var tick = Math.max(10, Math.round(hh / 12 / 10) * 10);
+          for (var ty = Math.ceil(rt / tick) * tick; ty < rb; ty += tick) lineAt(ty, "#9E9E9E", 1, String(ty));
+          lineAt(params.crown, "#E53935", 2, "topo " + Math.round(params.crown));
+          lineAt(params.chin, "#1E63E9", 2, "queixo " + Math.round(params.chin));
+          var fK = __mcpPrepareOutputFile(params.checkPath);
+          var joK = new JPEGSaveOptions();
+          joK.quality = 9;
+          CK.flatten();
+          CK.saveAs(fK, joK, true, Extension.LOWERCASE);
+          return { file: fK.fsName, region: [rl, rt, rr, rb], tick: tick };
+        } finally {
+          CK.close(SaveOptions.DONOTSAVECHANGES);
+          app.activeDocument = WK;
+        }
+      }
+      // stage "build": the measured working copy, cropped and resampled to the print size
+      var DI = app.documents.getByName(params.documentName);
+      app.activeDocument = DI;
+      var cr = params.crop; // [left, top, right, bottom] in working-copy px, may go past the canvas
+      var w0 = DI.width.as("px"), h0 = DI.height.as("px");
+      var pl = Math.max(0, Math.ceil(-cr[0])), pt = Math.max(0, Math.ceil(-cr[1]));
+      var pr = Math.max(0, Math.ceil(cr[2] - w0)), pb2 = Math.max(0, Math.ceil(cr[3] - h0));
+      if (pl || pt) DI.resizeCanvas(UnitValue(w0 + pl, "px"), UnitValue(h0 + pt, "px"), AnchorPosition.BOTTOMRIGHT);
+      if (pr || pb2) DI.resizeCanvas(UnitValue(w0 + pl + pr, "px"), UnitValue(h0 + pt + pb2, "px"), AnchorPosition.TOPLEFT);
+      DI.crop([UnitValue(cr[0] + pl, "px"), UnitValue(cr[1] + pt, "px"), UnitValue(cr[2] + pl, "px"), UnitValue(cr[3] + pt, "px")]);
+      DI.resizeImage(UnitValue(params.width, "px"), UnitValue(params.height, "px"), params.dpi || 300, ResampleMethod.BICUBIC);
+      var bgI = __psSolidFillLayer(DI, params.background || "#FFFFFF", "Fundo");
+      bgI.move(DI.layers[DI.layers.length - 1], ElementPlacement.PLACEAFTER);
+      var outI = { file: null, sheet: null };
+      var flatI = DI.duplicate("mcp_id_flat", false);
+      try {
+        flatI.flatten();
+        if (params.outputPath) {
+          var fI = __mcpPrepareOutputFile(/\.jpe?g$/i.test(params.outputPath) ? params.outputPath : params.outputPath + ".jpg");
+          var jo = new JPEGSaveOptions();
+          jo.quality = 11;
+          jo.embedColorProfile = true;
+          flatI.saveAs(fI, jo, true, Extension.LOWERCASE);
+          outI.file = fI.fsName;
+        }
+        if (params.sheet && params.sheetPath) {
+          var sh = params.sheet; // {width, height, positions: [[x,y],...], guides: bool}
+          var SH = app.documents.add(UnitValue(sh.width, "px"), UnitValue(sh.height, "px"), params.dpi || 300, "mcp_id_sheet", NewDocumentMode.RGB, DocumentFill.WHITE);
+          app.activeDocument = flatI;
+          var one = flatI.layers[0];
+          for (var si = 0; si < sh.positions.length; si++) {
+            app.activeDocument = flatI;
+            var cp = one.duplicate(SH, ElementPlacement.PLACEATBEGINNING);
+            app.activeDocument = SH;
+            var cb2 = cp.bounds;
+            cp.translate(sh.positions[si][0] - cb2[0].as("px"), sh.positions[si][1] - cb2[1].as("px"));
+            if (sh.guides) __psApplyFx(SH, cp, [{ type: "stroke", size: 1, position: "outside", color: "#BDBDBD" }]);
+          }
+          var fS = __mcpPrepareOutputFile(/\.jpe?g$/i.test(params.sheetPath) ? params.sheetPath : params.sheetPath + ".jpg");
+          var jo2 = new JPEGSaveOptions();
+          jo2.quality = 11;
+          SH.flatten();
+          SH.saveAs(fS, jo2, true, Extension.LOWERCASE);
+          SH.close(SaveOptions.DONOTSAVECHANGES);
+          outI.sheet = fS.fsName;
+        }
+      } finally {
+        flatI.close(SaveOptions.DONOTSAVECHANGES);
+        app.activeDocument = DI;
+      }
+      return { document: DI.name, size: [params.width, params.height], dpi: params.dpi || 300, file: outI.file, sheet: outI.sheet };
+    } finally {
+      app.preferences.rulerUnits = prevUnitsId;
+    }
+  }
+
+  if (action === "ps.imageStack") {
+    var filesIS = params.files || [];
+    if (filesIS.length < 2) __mcpFail("INVALID_PARAMS", "An image stack needs at least 2 files.");
+    var prevUnitsIS = app.preferences.rulerUnits;
+    app.preferences.rulerUnits = Units.PIXELS;
+    var SI = null;
+    var warnIS = [];
+    var cropIS = null;
+    try {
+      var lum = [];
+      for (var fi2 = 0; fi2 < filesIS.length; fi2++) {
+        var fIS = new File(filesIS[fi2]);
+        if (!fIS.exists) __mcpFail("FILE_NOT_FOUND", "File not found: " + filesIS[fi2]);
+        var D2 = app.open(fIS);
+        var lname = String(D2.name).replace(/\.[^.]+$/, "");
+        lum.push(__psMeanLuminance(D2));
+        if (!SI) {
+          SI = D2.duplicate(params.documentTitle || lname + "_pilha", false);
+          D2.close(SaveOptions.DONOTSAVECHANGES);
+          app.activeDocument = SI;
+          var L0 = __psSingleLayer(SI);
+          L0.name = lname;
+        } else {
+          app.activeDocument = D2;
+          var L2 = __psSingleLayer(D2);
+          if (D2.width.as("px") !== SI.width.as("px") || D2.height.as("px") !== SI.height.as("px")) warnIS.push("SIZE: " + lname + " has another size; it is aligned by its top-left corner before auto-align.");
+          var dup2 = L2.duplicate(SI, ElementPlacement.PLACEATBEGINNING);
+          D2.close(SaveOptions.DONOTSAVECHANGES);
+          app.activeDocument = SI;
+          dup2.name = lname;
+        }
+      }
+      app.activeDocument = SI;
+      __psSelectAllLayers();
+      if (params.align !== false) {
+        try {
+          var al = new ActionDescriptor();
+          var alr = new ActionReference();
+          alr.putEnumerated(charIDToTypeID("Lyr "), charIDToTypeID("Ordn"), charIDToTypeID("Trgt"));
+          al.putReference(charIDToTypeID("null"), alr);
+          al.putEnumerated(charIDToTypeID("Usng"), charIDToTypeID("ADSt"), stringIDToTypeID("ADSContent"));
+          al.putEnumerated(charIDToTypeID("Aply"), stringIDToTypeID("projection"), stringIDToTypeID("auto"));
+          al.putBoolean(stringIDToTypeID("vignette"), false);
+          al.putBoolean(stringIDToTypeID("radialDistort"), false);
+          executeAction(charIDToTypeID("Algn"), al, DialogModes.NO);
+          if (params.cropEdges !== false) {
+            cropIS = __psCommonAreaRect(SI);
+            if (!cropIS) warnIS.push("CROP: the area common to all shots could not be measured; the edges are left as aligned.");
+            __psSelectAllLayers();
+          }
+        } catch (eAl) {
+          warnIS.push("ALIGN: auto-align failed (" + eAl.message + "); the layers are stacked as shot (use a tripod or align: false).");
+        }
+      }
+      var mode = params.mode || "median";
+      var resultLayer = null;
+      if (mode === "median" || mode === "mean") {
+        __psSelectAllLayers();
+        executeAction(stringIDToTypeID("newPlacedLayer"), undefined, DialogModes.NO);
+        var stk = new ActionDescriptor();
+        // as recorded by Layer > Smart Objects > Stack Mode (verified live on Photoshop 28, 18/12/2026)
+        stk.putClass(stringIDToTypeID("imageStackPlugin"), charIDToTypeID(mode === "median" ? "medn" : "avrg"));
+        stk.putString(charIDToTypeID("Nm  "), mode === "median" ? "Median" : "Mean");
+        executeAction(stringIDToTypeID("applyImageStackPluginRenderer"), stk, DialogModes.NO);
+        resultLayer = SI.activeLayer;
+        resultLayer.name = mode === "median" ? "Pilha (mediana)" : "Pilha (media)";
+      } else if (mode === "focus") {
+        __psSelectAllLayers();
+        var ab = new ActionDescriptor();
+        ab.putEnumerated(charIDToTypeID("Aply"), stringIDToTypeID("autoBlendType"), stringIDToTypeID("maxDOF"));
+        ab.putBoolean(stringIDToTypeID("autoCCor"), true);
+        executeAction(stringIDToTypeID("mergeAlignedLayers"), ab, DialogModes.NO);
+        resultLayer = SI.activeLayer;
+      } else if (mode === "exposure") {
+        // luminosity blending: middle exposure at the bottom, the darkest frame shows only in the base's highlights,
+        // the brightest only in its shadows (masks from the base's brightness, editable).
+        var order = [];
+        for (var oi = 0; oi < lum.length; oi++) order.push(oi);
+        order.sort(function (a, b) { return lum[a] - lum[b]; });
+        var nL = SI.layers.length; // top = last opened
+        var layerOf = function (idx) { return SI.layers[nL - 1 - idx]; };
+        var darkL = layerOf(order[0]), brightL = layerOf(order[order.length - 1]);
+        var baseL = layerOf(order[Math.floor(order.length / 2)]);
+        for (var hi = 0; hi < SI.layers.length; hi++) SI.layers[hi].visible = false;
+        baseL.visible = true;
+        baseL.move(SI.layers[SI.layers.length - 1], ElementPlacement.PLACEAFTER);
+        __psLoadChannelSelection("RGB ");
+        var hl = SI.channels.add();
+        hl.name = "Base luzes";
+        SI.selection.store(hl, SelectionType.REPLACE);
+        SI.selection.deselect();
+        for (var vi = 0; vi < SI.layers.length; vi++) SI.layers[vi].visible = true;
+        if (darkL !== baseL) {
+          SI.activeLayer = darkL;
+          darkL.move(baseL, ElementPlacement.PLACEBEFORE);
+          SI.selection.load(hl, SelectionType.REPLACE);
+          __psMaskFromSelection();
+          darkL.name = "Escura (luzes)";
+        }
+        if (brightL !== baseL && brightL !== darkL) {
+          SI.activeLayer = brightL;
+          brightL.move(SI.layers[0], ElementPlacement.PLACEBEFORE);
+          SI.selection.load(hl, SelectionType.REPLACE);
+          SI.selection.invert();
+          __psMaskFromSelection();
+          brightL.opacity = 70;
+          brightL.name = "Clara (sombras)";
+        }
+        baseL.name = "Base";
+        resultLayer = SI.layers[0];
+      }
+      var croppedIS = null;
+      if (cropIS && mode !== "layers") {
+        var wIS = SI.width.as("px"), hIS = SI.height.as("px");
+        if (cropIS[0] > 0 || cropIS[1] > 0 || cropIS[2] < wIS || cropIS[3] < hIS) {
+          SI.crop([UnitValue(cropIS[0], "px"), UnitValue(cropIS[1], "px"), UnitValue(cropIS[2], "px"), UnitValue(cropIS[3], "px")]);
+          croppedIS = { from: [wIS, hIS], to: [cropIS[2] - cropIS[0], cropIS[3] - cropIS[1]] };
+        }
+      }
+      var outIS = __psRecipeWrite(SI, params, warnIS, false);
+      return { document: SI.name, mode: mode, frames: filesIS.length, meanLuminance: lum, result: resultLayer ? resultLayer.name : null, cropped: croppedIS, file: outIS.file, psd: outIS.psd, warnings: warnIS };
+    } finally {
+      app.preferences.rulerUnits = prevUnitsIS;
+    }
+  }
+
+  if (action === "ps.recipe.batchWatermark") {
+    var filesW = params.files || [];
+    var wm = params.watermark || {};
+    var prevUnitsW = app.preferences.rulerUnits, prevTypeW = app.preferences.typeUnits;
+    app.preferences.rulerUnits = Units.PIXELS;
+    app.preferences.typeUnits = TypeUnits.PIXELS;
+    var doneW = [], errW = [];
+    try {
+      for (var wi = 0; wi < filesW.length; wi++) {
+        var job = filesW[wi]; // {input, output, format}
+        var DW = null;
+        try {
+          DW = app.open(new File(job.input));
+          var W = DW.width.as("px"), H = DW.height.as("px"), sh0 = Math.min(W, H);
+          var marg = Math.round(sh0 * (typeof wm.margin === "number" ? wm.margin : 0.04));
+          var mk2 = null;
+          if (wm.logoPath) {
+            mk2 = __psPlaceFile(DW, wm.logoPath, "Marca d'agua");
+            var lb = __psB(mk2);
+            var kW = (W * (wm.size || 0.18)) / (lb[2] - lb[0]);
+            mk2.resize(kW * 100, kW * 100, AnchorPosition.MIDDLECENTER);
+          } else {
+            mk2 = DW.artLayers.add();
+            mk2.kind = LayerKind.TEXT;
+            mk2.name = "Marca d'agua";
+            var tW = mk2.textItem;
+            tW.contents = String(wm.text || "\u00A9");
+            // in points: a pixel size is misread on 300 ppi camera photos (the text came out 4x too big, 18/12/2026)
+            tW.size = UnitValue((Math.max(6, Math.round(sh0 * (wm.size || 0.045))) * 72) / DW.resolution, "pt");
+            try {
+              tW.font = wm.font || "ArialMT";
+            } catch (_eF) {}
+            tW.color = __psMakeSolidColor(wm.color || "#FFFFFF");
+            if (wm.shadow !== false) __psApplyFx(DW, mk2, [{ type: "dropShadow", opacity: 45, distance: Math.max(1, Math.round(sh0 * 0.002)), size: Math.max(2, Math.round(sh0 * 0.006)) }]);
+          }
+          mk2.opacity = typeof wm.opacity === "number" ? wm.opacity : 60;
+          var pos = wm.position || "bottom-right";
+          if (pos === "tile") {
+            mk2.rotate(typeof wm.angle === "number" ? wm.angle : -30, AnchorPosition.MIDDLECENTER);
+            var tb = __psB(mk2);
+            var tw = tb[2] - tb[0], th = tb[3] - tb[1];
+            var gx = tw * 1.8, gy = th * 2.6;
+            mk2.translate(-tb[0], -tb[1]);
+            var copies = [];
+            for (var yy = 0; yy < H + gy; yy += gy) {
+              for (var xx = (Math.round(yy / gy) % 2) * gx / 2 - gx / 2; xx < W + gx; xx += gx) {
+                var c2 = mk2.duplicate();
+                c2.translate(xx, yy);
+                copies.push(c2);
+              }
+            }
+            mk2.remove();
+          } else {
+            var mb = __psB(mk2);
+            var mw = mb[2] - mb[0], mh = mb[3] - mb[1];
+            var hx = /left/.test(pos) ? marg : (/right/.test(pos) ? W - marg - mw : (W - mw) / 2);
+            var vy = /^top/.test(pos) ? marg : (/^bottom/.test(pos) ? H - marg - mh : (H - mh) / 2);
+            mk2.translate(hx - mb[0], vy - mb[1]);
+            // Real photos change from shot to shot: a white mark vanishes on a light backdrop. "auto" picks light or
+            // dark by the brightness under the mark (text colour, or logoPathDark for a light background).
+            if (wm.color === "auto" || wm.logoPathDark) {
+              var lumW = __psRegionLuminance(DW, [Math.max(0, hx - mw * 0.1), Math.max(0, vy - mh * 0.2), Math.min(W, hx + mw * 1.1), Math.min(H, vy + mh * 1.2)], mk2);
+              var light = lumW > 140;
+              if (!wm.logoPath && wm.color === "auto") {
+                mk2.textItem.color = __psMakeSolidColor(light ? "#1A1A1A" : "#FFFFFF");
+                if (light) {
+                  try {
+                    DW.activeLayer = mk2;
+                    executeAction(stringIDToTypeID("disableLayerStyle"), (function () { var d = new ActionDescriptor(); var r = new ActionReference(); r.putEnumerated(charIDToTypeID("Lyr "), charIDToTypeID("Ordn"), charIDToTypeID("Trgt")); d.putReference(charIDToTypeID("null"), r); return d; })(), DialogModes.NO);
+                  } catch (_eDs) {}
+                }
+              } else if (wm.logoPath && wm.logoPathDark && light) {
+                var bLo = __psB(mk2);
+                var opW = mk2.opacity;
+                mk2.remove();
+                mk2 = __psPlaceFile(DW, wm.logoPathDark, "Marca d'agua");
+                var lb2 = __psB(mk2);
+                var kW2 = (bLo[2] - bLo[0]) / (lb2[2] - lb2[0]);
+                mk2.resize(kW2 * 100, kW2 * 100, AnchorPosition.MIDDLECENTER);
+                lb2 = __psB(mk2);
+                mk2.translate(bLo[0] - lb2[0], bLo[1] - lb2[1]);
+                mk2.opacity = opW;
+              }
+              job.luminance = lumW;
+            }
+          }
+          if (typeof params.maxSide === "number" && params.maxSide > 0 && Math.max(W, H) > params.maxSide) {
+            var kMs = params.maxSide / Math.max(W, H);
+            DW.resizeImage(UnitValue(Math.round(W * kMs), "px"), UnitValue(Math.round(H * kMs), "px"), DW.resolution, ResampleMethod.BICUBICSHARPER);
+          }
+          var fOut = __mcpPrepareOutputFile(job.output);
+          if (job.format === "png") {
+            var po2 = new PNGSaveOptions();
+            DW.saveAs(fOut, po2, true, Extension.LOWERCASE);
+          } else {
+            if (DW.bitsPerChannel !== BitsPerChannelType.EIGHT) DW.bitsPerChannel = BitsPerChannelType.EIGHT;
+            var jo3 = new JPEGSaveOptions();
+            jo3.quality = Math.max(1, Math.min(12, Math.round(((params.quality || 90) / 100) * 12)));
+            jo3.embedColorProfile = true;
+            DW.saveAs(fOut, jo3, true, Extension.LOWERCASE);
+          }
+          doneW.push({ input: job.input, output: fOut.fsName, luminanceUnderMark: job.luminance });
+        } catch (eW) {
+          errW.push({ input: job.input, error: String(eW.message || eW) });
+        } finally {
+          if (DW) {
+            try {
+              DW.close(SaveOptions.DONOTSAVECHANGES);
+            } catch (_eDw) {}
+          }
+        }
+      }
+    } finally {
+      app.preferences.rulerUnits = prevUnitsW;
+      app.preferences.typeUnits = prevTypeW;
+    }
+    return { written: doneW, failed: errW };
+  }
+
+  if (action === "ps.recipe.batchMockup") {
+    var filesM = params.files || [];
+    var opened = false;
+    var MD;
+    if (params.mockupPath) {
+      var fM = new File(params.mockupPath);
+      if (!fM.exists) __mcpFail("FILE_NOT_FOUND", "Mockup not found: " + params.mockupPath);
+      MD = app.open(fM);
+      opened = true;
+    } else {
+      MD = params.documentName ? app.documents.getByName(params.documentName) : __psRequireDoc();
+    }
+    app.activeDocument = MD;
+    var startM = MD.activeHistoryState;
+    var doneM = [], errM = [];
+    try {
+      var soL = params.layerName ? __psFindLayerByName(MD, params.layerName) : null;
+      if (!soL) soL = __psFirstSmartObject(MD);
+      if (!soL || __psKindOf(soL) !== LayerKind.SMARTOBJECT) __mcpFail("NOT_FOUND", "No Smart Object " + (params.layerName ? "named '" + params.layerName + "'" : "") + " in the mockup: the design goes into a Smart Object layer.");
+      var soName = soL.name;
+      for (var mi = 0; mi < filesM.length; mi++) {
+        var jm = filesM[mi];
+        try {
+          MD.activeHistoryState = startM;
+          var target = __psFindLayerByName(MD, soName);
+          MD.activeLayer = target;
+          var rc = new ActionDescriptor();
+          rc.putPath(charIDToTypeID("null"), new File(jm.input));
+          executeAction(stringIDToTypeID("placedLayerReplaceContents"), rc, DialogModes.NO);
+          var fo = __mcpPrepareOutputFile(jm.output);
+          if (jm.format === "png") MD.saveAs(fo, new PNGSaveOptions(), true, Extension.LOWERCASE);
+          else {
+            var jo4 = new JPEGSaveOptions();
+            jo4.quality = Math.max(1, Math.min(12, Math.round(((params.quality || 90) / 100) * 12)));
+            MD.saveAs(fo, jo4, true, Extension.LOWERCASE);
+          }
+          doneM.push({ input: jm.input, output: fo.fsName });
+        } catch (eM2) {
+          errM.push({ input: jm.input, error: String(eM2.message || eM2) });
+        }
+      }
+    } finally {
+      if (opened) MD.close(SaveOptions.DONOTSAVECHANGES);
+      else {
+        try {
+          MD.activeHistoryState = startM;
+        } catch (_eHs) {}
+      }
+    }
+    return { mockup: opened ? params.mockupPath : MD.name, smartObject: soName, written: doneM, failed: errM, mockupChanged: false };
+  }
+
   if (action === "ps.layer.manage") {
     var docG = __psRequireDoc();
     var lyrG = __psTargetLayer(docG, params);
@@ -2708,6 +4296,200 @@ function __psDispatch(action, params, _options) {
     for (var ai = 0; ai < rawArgs.length; ai++) argsF.push(__psResolveEnumArg(rawArgs[ai]));
     lyrF[fname].apply(lyrF, argsF);
     return { filter: fname, layerId: lyrF.id, layerName: lyrF.name, layerKind: __psKindName(lyrF) };
+  }
+
+  // --- AI features (JRADB_MCP_AI; the server hides these actions' tools when the setting forbids them) ---
+  // Content-Aware Fill and Sky Replacement run on this computer and spend no generative credits (live 18/12/2026,
+  // Photoshop 28.1). ps.ai.generative uses Firefly (syntheticFill) and spends the person's credits.
+  if (action === "ps.ai.contentAwareFill") {
+    var docCa = __psRequireDoc();
+    var prevCa = app.preferences.rulerUnits;
+    app.preferences.rulerUnits = Units.PIXELS;
+    try {
+      var sCa = stringIDToTypeID;
+      var srcCa = __psTargetLayer(docCa, params);
+      if (srcCa.typename !== "ArtLayer" || __psKindOf(srcCa) !== LayerKind.NORMAL) {
+        __mcpFail("INVALID_LAYER", "Content-Aware Fill needs a pixel layer; '" + srcCa.name + "' is " + __psKindName(srcCa) + ". Rasterize a copy first (ps_transform_and_manage_layer operation rasterize).");
+      }
+      if (params.bounds) {
+        var bCa = params.bounds;
+        docCa.selection.select([[bCa.x, bCa.y], [bCa.x + bCa.width, bCa.y], [bCa.x + bCa.width, bCa.y + bCa.height], [bCa.x, bCa.y + bCa.height]]);
+      }
+      if (!__psSelectionBox(docCa)) __mcpFail("SELECTION_REQUIRED", "Select the area to fill first (ps_selection_and_masks), or pass bounds { x, y, width, height } in px.");
+      if (typeof params.expand === "number" && params.expand > 0) docCa.selection.expand(UnitValue(params.expand, "px"));
+      var targetCa = srcCa;
+      if (params.onCopy !== false) {
+        targetCa = srcCa.duplicate(srcCa, ElementPlacement.PLACEBEFORE);
+        targetCa.name = params.newLayerName || (srcCa.name + " (preenchido)");
+      }
+      docCa.activeLayer = targetCa;
+      var dCa = new ActionDescriptor();
+      dCa.putEnumerated(sCa("using"), sCa("fillContents"), sCa("contentAware"));
+      dCa.putBoolean(sCa("contentAwareColorAdaptationFill"), params.colorAdaptation !== false);
+      executeAction(sCa("fill"), dCa, DialogModes.NO);
+      var boxCa = __psSelectionBox(docCa);
+      try { docCa.selection.deselect(); } catch (_eCaD) {}
+      return {
+        layerId: targetCa.id,
+        layerName: String(targetCa.name),
+        sourceLayer: String(srcCa.name),
+        onCopy: params.onCopy !== false,
+        filledBox: boxCa ? { x: boxCa[0], y: boxCa[1], width: boxCa[2] - boxCa[0], height: boxCa[3] - boxCa[1] } : null,
+        creditsUsed: false
+      };
+    } finally {
+      app.preferences.rulerUnits = prevCa;
+    }
+  }
+
+  if (action === "ps.ai.skyReplacement") {
+    var docSk = __psRequireDoc();
+    var sSk = stringIDToTypeID, cSk = charIDToTypeID;
+    var layerSk = __psTargetLayer(docSk, params);
+    docSk.activeLayer = layerSk;
+    try { docSk.selection.deselect(); } catch (_eSkD) {}
+    var dSk = new ActionDescriptor();
+    dSk.putDouble(sSk("shiftEdge"), __psNum(params.shiftEdge, 0));
+    dSk.putInteger(sSk("borderSmoothness"), __psNum(params.fadeEdge, 50));
+    dSk.putInteger(cSk("Brgh"), __psNum(params.brightness, 0));
+    dSk.putInteger(sSk("temperature"), __psNum(params.temperature, 0));
+    dSk.putInteger(sSk("harmonizationOpacity"), __psNum(params.colorAdjustment, 50));
+    dSk.putInteger(sSk("foregroundLightingOpacity"), __psNum(params.lightingAdjustment, 50));
+    dSk.putEnumerated(sSk("lightingMode"), cSk("BlnM"), params.lightingMode === "screen" ? cSk("Scrn") : cSk("Mltp"));
+    dSk.putInteger(sSk("edgeLightingOpacity"), __psNum(params.edgeLighting, 0));
+    dSk.putEnumerated(
+      sSk("skyReplacementOutput"),
+      sSk("skyReplacementOutput"),
+      sSk(params.output === "duplicateLayer" ? "skyReplacementOutputToDuplicateSheet" : "skyReplacementOutputToNewLayers")
+    );
+    if (params.skyFile) {
+      var fSk = new File(params.skyFile);
+      if (!fSk.exists) __mcpFail("FILE_NOT_FOUND", "Sky image not found: " + params.skyFile);
+      dSk.putPath(sSk("file"), fSk);
+    } else {
+      // Built-in preset that ships with Photoshop (Blue Skies > BlueSky001).
+      dSk.putString(cSk("Idnt"), params.presetId || "d36f6769-1c16-f641-bac6-aff4f13fa601");
+      dSk.putString(cSk("Nm  "), params.presetName || "BlueSky001byPhotoshop");
+    }
+    var beforeSk = docSk.layers.length;
+    var idsSk = {};
+    for (var bi = 0; bi < docSk.layers.length; bi++) idsSk[docSk.layers[bi].id] = true;
+    try {
+      executeAction(sSk("skyReplacement"), dSk, DialogModes.NO);
+    } catch (eSk) {
+      __mcpFail("SKY_REPLACEMENT_FAILED", "Sky Replacement did not run: " + String(eSk.message || eSk) + " It needs a photo with a visible sky on a pixel layer (Photoshop 22+).");
+    }
+    // the new group (or duplicate) lands right above the photo, not always on top of the document
+    var topSk = null;
+    for (var ni = 0; ni < docSk.layers.length; ni++) {
+      if (!idsSk[docSk.layers[ni].id]) { topSk = docSk.layers[ni]; break; }
+    }
+    return {
+      group: topSk ? String(topSk.name) : null,
+      groupId: topSk ? topSk.id : null,
+      layersAdded: docSk.layers.length - beforeSk,
+      sky: params.skyFile ? String(params.skyFile) : (params.presetName || "BlueSky001byPhotoshop"),
+      output: params.output === "duplicateLayer" ? "duplicateLayer" : "newLayers",
+      creditsUsed: false
+    };
+  }
+
+  if (action === "ps.ai.generative") {
+    // Second check on the app side: the server already refuses without the setting and the consent.
+    if (params.confirmCredits !== true) __mcpFail("CONSENT_REQUIRED", "Generative features spend the person's Adobe credits. Ask first, then call again with confirmCredits: true.");
+    var docGn = __psRequireDoc();
+    var prevGn = app.preferences.rulerUnits;
+    app.preferences.rulerUnits = Units.PIXELS;
+    try {
+      var sGn = stringIDToTypeID;
+      var opGn = params.operation;
+      var promptGn = String(params.prompt || "");
+      if ((opGn === "fill" || opGn === "generate") && !promptGn) __mcpFail("INVALID_PARAMS", opGn + " needs a prompt.");
+      var histCount = function () { try { return docGn.historyStates.length; } catch (_eH) { return 0; } };
+      var selectRect = function (b) { docGn.selection.select([[b.x, b.y], [b.x + b.width, b.y], [b.x + b.width, b.y + b.height], [b.x, b.y + b.height]]); };
+      var synthetic = function (text, flow) {
+        try { if (docGn.activeLayer.isBackgroundLayer) docGn.activeLayer.isBackgroundLayer = false; } catch (_eBg) {}
+        var last = "";
+        for (var wo = 0; wo < 2; wo++) {
+          try {
+            var d = new ActionDescriptor();
+            var r = new ActionReference();
+            r.putEnumerated(sGn("document"), sGn("ordinal"), sGn("targetEnum"));
+            d.putReference(sGn("null"), r);
+            try { d.putInteger(sGn("documentID"), docGn.id); } catch (_eDi) {}
+            try { d.putInteger(sGn("layerID"), docGn.activeLayer.id); } catch (_eLi) {}
+            d.putString(sGn("prompt"), text);
+            d.putString(sGn("serviceID"), "clio");
+            d.putEnumerated(sGn("workflowType"), sGn("genWorkflow"), sGn(flow));
+            if (wo === 1) {
+              var clio = new ActionDescriptor();
+              clio.putString(sGn("gi_PROMPT"), text);
+              clio.putString(sGn("gi_MODE"), flow === "text_to_image" ? "t2i" : "ginp");
+              var opts = new ActionDescriptor();
+              opts.putObject(sGn("clio"), sGn("clio"), clio);
+              d.putObject(sGn("serviceOptionsList"), sGn("null"), opts);
+            }
+            executeAction(sGn("syntheticFill"), d, DialogModes.NO);
+            return;
+          } catch (eSy) {
+            last = String(eSy.message || eSy);
+          }
+        }
+        __mcpFail(/credit|quota|sign in|subscription|cr.dito|entrar|assinatura/i.test(last) ? "GENERATIVE_CREDITS" : "GENERATIVE_UNAVAILABLE", "Photoshop refused the generative command: " + last);
+      };
+      var waitDone = function (base, maxMs) {
+        var waited = 0;
+        while (waited < maxMs) {
+          if (histCount() > base) return { completed: true, waitedMs: waited };
+          $.sleep(500);
+          waited += 500;
+        }
+        return { completed: false, waitedMs: waited };
+      };
+
+      if (params.layerId !== undefined || params.layerName) docGn.activeLayer = __psTargetLayer(docGn, params);
+      var baseGn = histCount();
+      var info = { operation: opGn };
+
+      if (opGn === "expand") {
+        var e = params.expandBy || {};
+        var l = __psNum(e.left, 0), t = __psNum(e.top, 0), rr = __psNum(e.right, 0), bt = __psNum(e.bottom, 0);
+        if (l + t + rr + bt <= 0) __mcpFail("INVALID_PARAMS", "expand needs expandBy { left, top, right, bottom } in px (at least one > 0).");
+        var w0 = docGn.width.as("px"), h0 = docGn.height.as("px");
+        // two resizes so every layer (Background included) keeps its place: right/bottom first, then left/top.
+        if (rr || bt) docGn.resizeCanvas(UnitValue(w0 + rr, "px"), UnitValue(h0 + bt, "px"), AnchorPosition.TOPLEFT);
+        if (l || t) docGn.resizeCanvas(UnitValue(w0 + rr + l, "px"), UnitValue(h0 + bt + t, "px"), AnchorPosition.BOTTOMRIGHT);
+        // select the new margins only (a ring around the old canvas)
+        docGn.selection.selectAll();
+        selectRect({ x: l, y: t, width: w0, height: h0 });
+        docGn.selection.invert();
+        baseGn = histCount();
+        synthetic(promptGn, "in_painting");
+        info.canvas = { width: w0 + l + rr, height: h0 + t + bt };
+      } else if (opGn === "generate") {
+        if (params.bounds) selectRect(params.bounds);
+        else docGn.selection.selectAll();
+        baseGn = histCount();
+        synthetic(promptGn, "text_to_image");
+      } else {
+        if (params.bounds) selectRect(params.bounds);
+        if (!__psSelectionBox(docGn)) __mcpFail("SELECTION_REQUIRED", opGn + " needs a selection: pass bounds { x, y, width, height } or select first (ps_selection_and_masks).");
+        if (typeof params.expand === "number" && params.expand > 0) docGn.selection.expand(UnitValue(params.expand, "px"));
+        baseGn = histCount();
+        synthetic(opGn === "remove" ? "" : promptGn, "in_painting");
+      }
+      var wait = waitDone(baseGn, __psNum(params.waitMs, 90000));
+      try { docGn.selection.deselect(); } catch (_eGnD) {}
+      info.wait = wait;
+      info.prompt = promptGn;
+      info.layerName = String(docGn.activeLayer.name);
+      info.layerId = docGn.activeLayer.id;
+      info.creditsUsed = true;
+      if (!wait.completed) info.warning = "Photoshop did not finish within the wait; look at the document (ps_get_canvas_snapshot) before trying again, so credits are not spent twice.";
+      return info;
+    } finally {
+      app.preferences.rulerUnits = prevGn;
+    }
   }
 
   if (action === "ps.menu.perform") {
@@ -3758,6 +5540,138 @@ function __psDispatch(action, params, _options) {
     }
   }
 
+  if (action === "ps.recipe.parallaxPlanes") {
+    // Splits one photo into planes for a 2.5D parallax (ae_parallax_scene): Select Sky and/or Select Subject cut the
+    // front planes out; behind a subject the hole is filled with Content-Aware Fill (local, no credits) and the sky
+    // grows down under the skyline, so the camera move never reveals an empty area. PNGs with transparency.
+    var pf = new File(String(params.path));
+    if (!pf.exists) __mcpFail("FILE_NOT_FOUND", "Photo not found: " + params.path);
+    var split = String(params.split || "ceu");
+    var sP = stringIDToTypeID, cP = charIDToTypeID;
+    var openDoc = null;
+    for (var di = 0; di < app.documents.length; di++) {
+      try {
+        if (app.documents[di].fullName && app.documents[di].fullName.fsName === pf.fsName) openDoc = app.documents[di];
+      } catch (_eFn) {}
+    }
+    // Never work on a document the person has open: work on a copy.
+    var work = openDoc ? openDoc.duplicate(String(openDoc.name) + " planos", true) : app.open(pf);
+    app.activeDocument = work;
+    var prevP = app.preferences.rulerUnits;
+    app.preferences.rulerUnits = Units.PIXELS;
+    var outDir = new Folder(String(params.outDir || (pf.parent.fsName + "/" + pf.name.replace(/\.[^.]+$/, "") + "_planos")));
+    if (!outDir.exists) outDir.create();
+    var baseNm = pf.name.replace(/\.[^.]+$/, "");
+    var made = [];
+    try {
+      if (work.layers.length > 1) work.flatten();
+      var base = work.layers[0];
+      if (base.isBackgroundLayer) base.isBackgroundLayer = false;
+      base.name = "Foto";
+      var W = Number(work.width), H = Number(work.height);
+      var grow = Math.max(2, Math.round(Math.max(W, H) * 0.006));
+      var selectInto = function (kind, layer) {
+        work.activeLayer = layer;
+        try { work.selection.deselect(); } catch (_eD) {}
+        var d = new ActionDescriptor();
+        d.putBoolean(sP("sampleAllLayers"), false);
+        executeAction(sP(kind === "ceu" ? "selectSky" : "autoCutout"), d, DialogModes.NO);
+        var box = __psSelectionBox(work);
+        if (!box) __mcpFail("NOTHING_FOUND", kind === "ceu" ? "Select Sky found no sky in this photo: use split 'sujeito', or a photo with sky." : "Select Subject found no subject in this photo.");
+        var ch = work.channels.add();
+        work.selection.store(ch);
+        ch.name = "__mcp_" + kind;
+        return ch;
+      };
+      var fillHole = function (layer, ch, invert) {
+        work.activeLayer = layer;
+        work.selection.load(ch);
+        if (invert) {
+          // Sky plane: delete the ground and grow the sky down under the skyline with stacked blurred copies of
+          // itself (soft sky colour, like a lens far out of focus). Content-Aware Fill is no good here: with the
+          // ground there it fills the skyline with trees, without it it refuses ("not enough source pixels").
+          work.selection.invert();
+          work.selection.clear();
+          work.selection.deselect();
+          var radii = [Math.round(W * 0.004) + 2, Math.round(W * 0.012), Math.round(W * 0.035), Math.round(W * 0.09), Math.round(W * 0.2)];
+          var prevL = layer;
+          for (var ri = 0; ri < radii.length; ri++) {
+            var dl = layer.duplicate(prevL, ElementPlacement.PLACEAFTER);
+            dl.applyGaussianBlur(radii[ri]);
+            prevL = dl;
+          }
+          var cur = layer;
+          for (var mi = 0; mi < radii.length; mi++) cur = cur.merge();
+          // The blurred copies thin out below the skyline: two more stacked copies make that band nearly opaque.
+          for (var bi = 0; bi < 2; bi++) cur.duplicate(cur, ElementPlacement.PLACEAFTER);
+          for (var bj = 0; bj < 2; bj++) cur = cur.merge();
+          cur.name = "Ceu";
+          return cur;
+        }
+        work.selection.expand(UnitValue(grow * 3, "px"));
+        var f = new ActionDescriptor();
+        f.putEnumerated(cP("Usng"), cP("FlCn"), sP("contentAware"));
+        f.putBoolean(sP("contentAwareColorAdaptationFill"), true);
+        f.putUnitDouble(cP("Opct"), cP("#Prc"), 100);
+        f.putEnumerated(cP("Md  "), cP("BlnM"), cP("Nrml"));
+        executeAction(cP("Fl  "), f, DialogModes.NO);
+        work.selection.deselect();
+        return layer;
+      };
+      var keepOnly = function (layer, ch, invert) {
+        // Delete everything outside the cut (soft 1 px edge).
+        work.activeLayer = layer;
+        work.selection.load(ch);
+        if (!invert) work.selection.invert();
+        work.selection.feather(UnitValue(1, "px"));
+        work.selection.clear();
+        work.selection.deselect();
+      };
+      var savePlane = function (layer, role, depth, fit) {
+        var nd = app.documents.add(W, H, work.resolution, baseNm + "_" + role, NewDocumentMode.RGB, DocumentFill.TRANSPARENT);
+        app.activeDocument = work;
+        layer.duplicate(nd, ElementPlacement.PLACEATBEGINNING);
+        app.activeDocument = nd;
+        try { if (nd.layers.length > 1) nd.layers[nd.layers.length - 1].remove(); } catch (_eRm) {}
+        var f = new File(outDir.fsName + "/" + baseNm + "_" + role + ".png");
+        var o = new PNGSaveOptions();
+        o.compression = 6;
+        nd.saveAs(f, o, true, Extension.LOWERCASE);
+        nd.close(SaveOptions.DONOTSAVECHANGES);
+        app.activeDocument = work;
+        made.push({ role: role, path: f.fsName, depth: depth, fit: fit });
+      };
+      var skyCh = null, subjCh = null;
+      if (split === "ceu" || split === "ceu-e-sujeito") skyCh = selectInto("ceu", base);
+      if (split === "sujeito" || split === "ceu-e-sujeito") subjCh = selectInto("sujeito", base);
+      if (skyCh) {
+        // Sky plane: sky grown down under the skyline, so the horizon can slide without a hole.
+        var sky = base.duplicate(base, ElementPlacement.PLACEBEFORE);
+        sky.name = "Ceu";
+        sky = fillHole(sky, skyCh, true);
+        savePlane(sky, "ceu", 3000, "cobrir");
+      }
+      // Ground / scene plane: sky removed (if split), subject area filled (if split).
+      var ground = base.duplicate(base, ElementPlacement.PLACEBEFORE);
+      ground.name = skyCh ? "Terreno" : "Cenario";
+      if (subjCh) fillHole(ground, subjCh, false);
+      if (skyCh) keepOnly(ground, skyCh, true);
+      savePlane(ground, skyCh ? "terreno" : "cenario", skyCh ? 1200 : 1500, "cobrir");
+      if (subjCh) {
+        var subj = base.duplicate(base, ElementPlacement.PLACEBEFORE);
+        subj.name = "Sujeito";
+        keepOnly(subj, subjCh, false);
+        savePlane(subj, "sujeito", 0, "cobrir");
+      }
+      return { photo: pf.fsName, split: split, folder: outDir.fsName, planes: made, width: W, height: H, workDocument: String(work.name) };
+    } finally {
+      app.preferences.rulerUnits = prevP;
+      if (params.keepOpen !== true) {
+        try { work.close(SaveOptions.DONOTSAVECHANGES); } catch (_eCl) {}
+      }
+    }
+  }
+
   if (action === "ps.recipe.backgroundBlurClean") {
     // Blurred background without a halo (taught by the user 25/11/2026): blurring a scene that still has the
     // people in it smears them outside the cutout. Select the subject, expand ~10 px, remove the people from a
@@ -3945,7 +5859,7 @@ function __psDispatch(action, params, _options) {
         } catch (_eFt) {
           warnT.push("font not applied: " + font);
         }
-        ti.size = UnitValue(size, "px");
+        ti.size = UnitValue((size * 72) / DT.resolution, "pt");
         ti.color = __psMakeSolidColor(hex);
         ti.position = [UnitValue(rect[0], "px"), UnitValue(rect[1], "px")];
         ti.width = UnitValue(rect[2] - rect[0], "px");

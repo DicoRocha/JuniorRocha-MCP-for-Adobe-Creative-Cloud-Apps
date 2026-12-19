@@ -1,6 +1,12 @@
 ---
 name: prompt-broll-metafora
 description: Transformar uma frase abstrata do roteiro ("crescimento", "confiança", "liberdade") em b-roll gerado por IA — escolher a metáfora visual, gerar o still, depois animar por primeiro e último quadro com consistência. Use quando o roteiro pedir imagem para uma ideia que não se filma.
+entrega: "B-roll gerado por IA a partir de uma frase abstrata do roteiro"
+pecas: "b-roll"
+fornecer: "obrigatório: a frase do roteiro"
+exemplos: "Gera um b-roll para 'crescimento' | Que imagem mostra confiança?"
+vizinhas: "prompt-video (vídeo de IA em geral)"
+depois: "video-reels"
 ---
 
 # prompt-broll-metafora — da ideia ao plano animado

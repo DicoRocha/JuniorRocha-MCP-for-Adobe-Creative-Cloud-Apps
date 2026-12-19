@@ -1,6 +1,12 @@
 ---
 name: design-mockup
 description: Aplicar uma arte em mockup no Photoshop (tela de celular, embalagem, camiseta, cartão, fachada) por Smart Object — trocar o conteúdo, manter perspectiva, luz e textura, e exportar a apresentação. Use quando pedirem "mostra aplicado", "mockup", "apresentação para o cliente" ou "como fica na embalagem".
+entrega: "Arte aplicada em mockup por Smart Object e exportada para apresentar"
+pecas: "mockup"
+fornecer: "obrigatório: a arte e o mockup"
+exemplos: "Mostra o logo aplicado na camiseta | Coloca o app na tela do celular"
+vizinhas: "foto-recorte-e-composicao (composição livre)"
+depois: "qa-revisao-visual"
 ---
 
 # design-mockup — a arte no mundo, sem colar por cima

@@ -1,6 +1,12 @@
 ---
 name: plan-copy
 description: Escrever títulos, textos de apoio, CTAs e legendas de post/anúncio por fórmula (AIDA, PAS, BAB, 4U, FAB) e por canal, com variações para teste e limites de caracteres. Use antes de montar qualquer peça com texto.
+entrega: "Títulos, textos de apoio, CTAs e legendas por fórmula e canal, com variações"
+pecas: "copy"
+fornecer: "obrigatório: produto e público"
+exemplos: "Escreve 5 títulos para o anúncio | Faz a legenda do post"
+vizinhas: "plan-anuncios (lote de anúncios)"
+depois: "social-post; ads-estatico"
 ---
 
 # plan-copy — texto que cabe na peça e vende

@@ -18,5 +18,15 @@ open; building takes a few minutes (use `jradb_code` with `background: true`).
 
 | File | Use |
 |---|---|
-| `Legenda MCP Vertical.mogrt` (1080×1920), `Legenda MCP Horizontal.mogrt` (1920×1080) | Default template for `pr_captions_as_mogrt` when no `.mogrt` is given. Fields: text, text colour, box colour, size (%), box opacity, height (% of the screen), animated entrance. Font: Montserrat SemiBold |
+| `Legenda MCP Vertical.mogrt` (1080×1920), `Legenda MCP Horizontal.mogrt` (1920×1080) | Default template for `pr_captions_as_mogrt` when no `.mogrt` is given. Fields: text, text colour, box colour, size (%, 0–300), box opacity, shadow (%), outline (px), height (% of the screen), animated entrance. Font: Montserrat SemiBold |
 | `legenda_mcp.aep` | Source project in After Effects, to change and export again with `ae_export_mogrt` |
+
+## graficos/ (built-in graphics for `pr_plan_graphics`, not tied to a brand)
+
+| File | Use |
+|---|---|
+| `Grafico MCP <Contador\|Lista\|Escolha\|Citacao\|Nome\|Chamada> <Horizontal\|Vertical>.mogrt` | Placed by `pr_plan_graphics apply: true` where the speech asks for a number, a list, a choice, a quote, a name (lower third) or a call to action. Fields: the texts, Posicao X (%), Posicao Y (%), Cor de destaque, Tamanho (%) (0–300; vertical is already 35 % bigger, since a phone shows it small). Font: Montserrat SemiBold |
+| `graficos_mcp.aep` | Source project; rebuild with `ae_build_graphics_templates` (your font and colours) |
+
+A slider exported from After Effects keeps its UI range (0–100) in Premiere, which then clamps the value. The export
+tools widen named sliders in the `.mogrt` (`definition.json`) afterwards; `Tamanho` of the caption template goes to 300.

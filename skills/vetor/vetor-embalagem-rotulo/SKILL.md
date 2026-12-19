@@ -1,6 +1,12 @@
 ---
 name: vetor-embalagem-rotulo
 description: Diagramar rótulo, etiqueta ou embalagem no Illustrator sobre a faca da gráfica — camadas de faca e verniz, sangria, áreas de dobra e colagem, painel principal, informações obrigatórias (tabela nutricional, ingredientes, validade, lote), código de barras e PDF de produção. Use para "rótulo", "etiqueta", "embalagem", "caixa" ou "sachê".
+entrega: "Rótulo ou embalagem diagramado sobre a faca, pronto para gráfica"
+pecas: "embalagem, rótulo"
+fornecer: "obrigatório: faca da gráfica e textos obrigatórios"
+exemplos: "Diagrama o rótulo do pote | Monta a embalagem na faca"
+vizinhas: "print-fundamentos (impressos em geral)"
+depois: "qa-preflight-entrega"
 ---
 
 # vetor-embalagem-rotulo — a faca manda

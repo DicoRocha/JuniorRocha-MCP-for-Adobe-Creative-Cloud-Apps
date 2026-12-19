@@ -1,6 +1,12 @@
 ---
 name: vetor-logo-e-selo
 description: Construir no Illustrator logo simples, selo, ícone ou família de ícones com geometria limpa — grade, poucos pontos de âncora, traço consistente, texto em curva quando preciso, versões positiva/negativa/monocromática e teste em tamanho mínimo. Use para selos de campanha, ícones de passos, marcas simples e redesenho vetorial.
+entrega: "Logo, selo ou ícone com geometria limpa e versões positiva, negativa e mono"
+pecas: "logo, selo"
+fornecer: "obrigatório: nome e direção; opcional: rascunho"
+exemplos: "Vetoriza esse logo | Cria um selo de 10 anos"
+vizinhas: "vetor-icones (família de ícones)"
+depois: "vetor-pacote-de-marca"
 ---
 
 # vetor-logo-e-selo — geometria antes de enfeite

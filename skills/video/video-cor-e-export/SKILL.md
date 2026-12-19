@@ -1,6 +1,12 @@
 ---
 name: video-cor-e-export
 description: Cor e exportação de vídeo no Premiere — correção antes do look, igualar planos, Color Mode (Premiere 27) ou Lumetri por parâmetros, entrega Rec.709 SDR e exportação por plataforma pelo Media Encoder (fila em segundo plano) ou direto, com conferência do arquivo final. Use no fim de qualquer edição de vídeo.
+entrega: "Vídeo com cor corrigida e exportado por plataforma"
+pecas: "cor, exportação"
+fornecer: "obrigatório: a sequência"
+exemplos: "Corrige a cor do vídeo | Exporta para YouTube e Instagram"
+vizinhas: "video-fundamentos (base)"
+depois: "qa-revisao-video"
 ---
 
 # video-cor-e-export — corrigir, dar look, entregar

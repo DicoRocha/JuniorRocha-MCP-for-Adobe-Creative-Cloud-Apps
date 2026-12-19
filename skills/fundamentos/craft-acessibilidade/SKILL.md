@@ -1,6 +1,12 @@
 ---
 name: craft-acessibilidade
 description: Garantir que a peça é legível e acessível — contraste de texto (WCAG), tamanho mínimo por mídia, legenda em vídeo, informação que não depende só de cor, tempo de leitura em motion e texto alternativo. Use em toda peça com texto e antes de qualquer entrega.
+entrega: "Peça conferida em contraste, tamanho mínimo, legenda e leitura"
+pecas: "qualquer peça com texto"
+fornecer: "obrigatório: a peça; opcional: mídia de destino"
+exemplos: "Esse texto está legível? | Confere o contraste do post"
+vizinhas: "qa-revisao-visual (portão final)"
+depois: "qa-revisao-visual"
 ---
 
 # craft-acessibilidade — todo mundo consegue ler

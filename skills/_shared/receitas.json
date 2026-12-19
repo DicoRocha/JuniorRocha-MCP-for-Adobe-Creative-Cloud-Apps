@@ -1,0 +1,1759 @@
+{
+  "versao": 1,
+  "descricao": "Receitas do MCP no molde de cartão: Look (valores exatos), Motion (tempos), Entradas, Evitar e Revisão (checagem automática).",
+  "receitas": [
+    {
+      "tool": "ps_recipe_social_set",
+      "app": "photoshop",
+      "nome": "Arte-chave em todos os formatos",
+      "entrega": "Um documento novo com uma prancheta por formato (4:5, 9:16, 1:1, 1,91:1), cada uma auditada",
+      "pecas": "post, story, anúncio",
+      "look": {
+        "formatos padrão": "feed 4:5, story 9:16, quadrado 1:1, link 1,91:1",
+        "fundo": "camadas Fundo/Foto cobrem a prancheta",
+        "texto": "títulos, logo e CTA puxados para a zona segura"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "arte-chave aberta no Photoshop"
+        ],
+        "opcional": [
+          "lista de formatos",
+          "pasta de saída"
+        ]
+      },
+      "evitar": [
+        "esticar a arte em vez de recompor",
+        "texto fora da zona segura do story"
+      ],
+      "revisao": {
+        "ferramenta": "ps_audit_document",
+        "confere": "zona segura, contraste e tamanho mínimo de texto em cada prancheta"
+      }
+    },
+    {
+      "tool": "ps_recipe_product_shot",
+      "app": "photoshop",
+      "nome": "Foto de produto pronta",
+      "entrega": "Produto recortado num fundo de marca com sombra de contato, em camadas Produto, Sombra e Fundo",
+      "pecas": "e-commerce, catálogo, anúncio",
+      "look": {
+        "formato": "quadrado 1:1",
+        "fundo": "degradê radial ou cor sólida do kit",
+        "produto": "apoiado na parte de baixo da área segura",
+        "sombra": "sombra de contato suave"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "foto do produto"
+        ],
+        "opcional": [
+          "kit de marca",
+          "formato",
+          "estilo de fundo"
+        ]
+      },
+      "evitar": [
+        "sombra flutuando longe do produto",
+        "cor do produto alterada pelo fundo"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "encaixe do produto, sombra tocando a base e cor fiel"
+      }
+    },
+    {
+      "tool": "ps_recipe_remove_background",
+      "app": "photoshop",
+      "nome": "Recorte do sujeito",
+      "entrega": "Cópia do documento com o sujeito em Smart Object e máscara editável, PNG transparente",
+      "pecas": "recorte, remover fundo, fundo transparente",
+      "look": {
+        "máscara": "Remover Fundo como máscara de camada editável",
+        "recorte": "opcional, justo no sujeito com margem"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "foto"
+        ],
+        "opcional": [
+          "cor de fundo",
+          "pasta de saída"
+        ]
+      },
+      "evitar": [
+        "aceitar cabelo e vidro sem refinar",
+        "recortar o original em vez da cópia"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "bordas do sujeito e cobertura (nada removido, sujeito pequeno)"
+      }
+    },
+    {
+      "tool": "ps_recipe_pop_out",
+      "app": "photoshop",
+      "nome": "Pop-out (sai da moldura)",
+      "entrega": "Sujeito saindo de uma forma: cópia recortada por cima, cópia presa à forma e a forma, num grupo",
+      "pecas": "post, capa, thumbnail",
+      "look": {
+        "forma": "círculo por padrão",
+        "corte": "cabeça e ombros saem da forma acima da linha de corte"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "foto com o sujeito"
+        ],
+        "opcional": [
+          "forma e cor",
+          "linha de corte",
+          "camada de um layout em andamento"
+        ]
+      },
+      "evitar": [
+        "linha de corte no pescoço",
+        "forma pequena demais para o corpo"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "onde o corpo sai da forma e se a borda do recorte aparece"
+      }
+    },
+    {
+      "tool": "ps_recipe_carousel_setup",
+      "app": "photoshop",
+      "nome": "Carrossel sem emendas, passo 1",
+      "entrega": "Documento largo com guias em cada emenda e margem segura, grupo por card",
+      "pecas": "carrossel",
+      "look": {
+        "card": "1080×1440 (3:4)",
+        "guias": "emendas, margem segura e recorte 3:4 da grade do perfil"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "número de cards"
+        ],
+        "opcional": [
+          "proporção",
+          "blocos de conteúdo"
+        ]
+      },
+      "evitar": [
+        "texto ou logo atravessando a emenda",
+        "confundir com carrossel de cards separados"
+      ],
+      "revisao": {
+        "ferramenta": "ps_recipe_carousel_split",
+        "confere": "texto e logo dentro de um card antes de cortar"
+      }
+    },
+    {
+      "tool": "ps_recipe_carousel_split",
+      "app": "photoshop",
+      "nome": "Carrossel sem emendas, passo 2",
+      "entrega": "Cards cortados e exportados na ordem de postagem, sem tocar no documento de trabalho",
+      "pecas": "carrossel",
+      "look": {
+        "formato": "PNG por padrão (JPEG mostra blocos nas emendas)",
+        "nomes": "<prefixo>_01 … _NN"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "documento do passo 1",
+          "pasta de saída"
+        ],
+        "opcional": [
+          "prefixo",
+          "formato"
+        ]
+      },
+      "evitar": [
+        "usar fatias do Salvar para Web",
+        "largura que não é múltiplo do card"
+      ],
+      "revisao": {
+        "ferramenta": "jradb_contact_sheet",
+        "confere": "sequência dos cards lado a lado e emendas contínuas"
+      }
+    },
+    {
+      "tool": "ps_recipe_price_tag",
+      "app": "photoshop",
+      "nome": "Preço em frase única",
+      "entrega": "Camadas de texto do preço montadas na forma com moeda, centavos e período alinhados",
+      "pecas": "anúncio, oferta",
+      "look": {
+        "centavos": "em cima, à mesma distância dos dígitos",
+        "período": "na linha de base",
+        "rótulo": "uma linha acima"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "forma do preço",
+          "valor"
+        ],
+        "opcional": [
+          "moeda, centavos, período",
+          "fontes e cores"
+        ]
+      },
+      "evitar": [
+        "centavos soltos longe do valor",
+        "centralizar contando a sombra"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "alinhamento do conjunto dentro da forma"
+      }
+    },
+    {
+      "tool": "ps_recipe_callout",
+      "app": "photoshop",
+      "nome": "Linha de chamada",
+      "entrega": "Linha com quebra e ponto duplo ligando um rótulo a um ponto do sujeito",
+      "pecas": "produto, infográfico",
+      "look": {
+        "traço": "2 px, só contorno",
+        "ponta": "anel 18 px + ponto 10 px"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "pontos da linha"
+        ],
+        "opcional": [
+          "cor",
+          "agrupar com o rótulo"
+        ]
+      },
+      "evitar": [
+        "linha cruzando o rosto ou o texto",
+        "várias linhas em ângulos diferentes"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "se a linha aponta para o detalhe certo"
+      }
+    },
+    {
+      "tool": "ps_recipe_gradient_background",
+      "app": "photoshop",
+      "nome": "Fundo em degradê da prancheta",
+      "entrega": "Retângulo do tamanho da prancheta com sobreposição de degradê, opcional com sol",
+      "pecas": "post, fundo",
+      "look": {
+        "tipo": "radial por padrão",
+        "sol": "disco nítido da cor do centro"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "prancheta"
+        ],
+        "opcional": [
+          "paradas de cor",
+          "ângulo e escala",
+          "sol"
+        ]
+      },
+      "evitar": [
+        "degradê padrão de template",
+        "faixas visíveis no degradê"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "cor dentro do sol, logo fora e nos cantos"
+      }
+    },
+    {
+      "tool": "ps_recipe_vignette",
+      "app": "photoshop",
+      "nome": "Vinheta que valoriza o sujeito",
+      "entrega": "Ajuste mascarado escurecendo o resto, com borda suave e o sujeito protegido",
+      "pecas": "foto, post",
+      "look": {
+        "borda": "~5,5 % do lado menor, mínimo 60 px",
+        "ajuste": "luminosidade em Matiz/Saturação"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "documento com o sujeito"
+        ],
+        "opcional": [
+          "forma ou sujeito expandido",
+          "intensidade"
+        ]
+      },
+      "evitar": [
+        "vinheta cuja forma se percebe",
+        "escurecer textos e cards"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "se a forma da vinheta não aparece"
+      }
+    },
+    {
+      "tool": "ps_recipe_background_blur_clean",
+      "app": "photoshop",
+      "nome": "Fundo desfocado sem halo",
+      "entrega": "Fundo sem as pessoas, desfocado em Smart Object, com o recorte original por cima",
+      "pecas": "foto, post",
+      "look": {
+        "desfoque": "Desfoque Gaussiano editável",
+        "preenchimento": "Preenchimento sensível ao conteúdo (sem créditos)"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "camada da cena"
+        ],
+        "opcional": [
+          "raio",
+          "método remove (gasta créditos, só com consentimento)"
+        ]
+      },
+      "evitar": [
+        "desfocar a cena com o sujeito dentro (cria halo)"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "halo em volta das pessoas"
+      }
+    },
+    {
+      "tool": "ps_recipe_motion_trail",
+      "app": "photoshop",
+      "nome": "Rastro de velocidade",
+      "entrega": "Objeto em Smart Object com cópia desfocada atrás no sentido do movimento",
+      "pecas": "anúncio, produto",
+      "look": {
+        "rastro": "cópia com desfoque de movimento deslocada para trás",
+        "objeto": "desfoque leve próprio"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "camada do objeto"
+        ],
+        "opcional": [
+          "ângulo",
+          "distância",
+          "opacidade do rastro"
+        ]
+      },
+      "evitar": [
+        "asset já desfocado pelo gerador de imagem"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "direção do rastro igual ao movimento"
+      }
+    },
+    {
+      "tool": "ps_recipe_film_grain",
+      "app": "photoshop",
+      "nome": "Grão de filme",
+      "entrega": "Camada cinza 50 % em Sobrepor com ruído monocromático",
+      "pecas": "foto, post",
+      "look": {
+        "quantidade": "8 = sutil (2 a 20)",
+        "opacidade": "30 a 80 %"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "documento"
+        ],
+        "opcional": [
+          "quantidade",
+          "tamanho",
+          "opacidade"
+        ]
+      },
+      "evitar": [
+        "grão forte em pele",
+        "grão em texto pequeno"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "grão visível a 100 % sem sujar o texto"
+      }
+    },
+    {
+      "tool": "ps_recipe_look",
+      "app": "photoshop",
+      "nome": "Look de referência",
+      "entrega": "Grupo de camadas de ajuste acima de tudo, com a opacidade como intensidade",
+      "pecas": "foto, post",
+      "look": {
+        "looks": "esportivo-dramatico, pb-papel-antigo, pb-vintage",
+        "intensidade": "70 % por padrão"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "documento"
+        ],
+        "opcional": [
+          "look",
+          "intensidade"
+        ]
+      },
+      "evitar": [
+        "aplicar look sobre texto e logo"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "pele e cor da marca depois do look"
+      }
+    },
+    {
+      "tool": "ps_recipe_zone_dodge_burn",
+      "app": "photoshop",
+      "nome": "Dodge e burn por zonas",
+      "entrega": "Curvas mascaradas por luminosidade num grupo, sem pincel",
+      "pecas": "retrato, foto",
+      "look": {
+        "sombras": "levanta Sombras 2",
+        "luzes": "segura Luzes 2",
+        "médios": "contraste opcional"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "documento"
+        ],
+        "opcional": [
+          "intensidade"
+        ]
+      },
+      "evitar": [
+        "contraste alto demais nos médios"
+      ],
+      "revisao": {
+        "ferramenta": "media_zone_report",
+        "confere": "onde a pele e as sombras caem antes e depois"
+      }
+    },
+    {
+      "tool": "ps_recipe_frequency_separation",
+      "app": "photoshop",
+      "nome": "Separação de frequência leve",
+      "entrega": "Baixa e alta frequência e suavização da pele mascarada num grupo",
+      "pecas": "retrato",
+      "look": {
+        "suavizar pele": "25 a 40 % de opacidade",
+        "raio": "lado maior / 600"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "foto de retrato"
+        ],
+        "opcional": [
+          "raio",
+          "opacidade"
+        ]
+      },
+      "evitar": [
+        "pele plastificada",
+        "suavizar olhos e cabelo"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "textura da pele preservada a 100 %"
+      }
+    },
+    {
+      "tool": "ai_recipe_logo_package",
+      "app": "illustrator",
+      "nome": "Pacote de logo",
+      "entrega": "Cópia do logo com versões cor, negativa, mono, avatar e favicon, folha de uso e exportações",
+      "pecas": "pacote de marca",
+      "look": {
+        "versões": "cor, negativa, mono-preto, avatar, favicon",
+        "png": "512, 1024 e 2048 px transparentes"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "logo aprovado aberto"
+        ],
+        "opcional": [
+          "kit de marca",
+          "área de respiro",
+          "tamanho mínimo"
+        ]
+      },
+      "evitar": [
+        "imagem raster no logo",
+        "exportar do original em vez da cópia"
+      ],
+      "revisao": {
+        "ferramenta": "jradb_contact_sheet",
+        "confere": "todas as versões em fundo claro e escuro"
+      }
+    },
+    {
+      "tool": "ai_recipe_carousel_artboards",
+      "app": "illustrator",
+      "nome": "Carrossel sem emendas no Illustrator",
+      "entrega": "Pranchetas lado a lado sem espaço, com guias de margem segura",
+      "pecas": "carrossel",
+      "look": {
+        "card": "1080×1440 (3:4)",
+        "camadas": "Arte e Guias (travada)"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "número de cards"
+        ],
+        "opcional": [
+          "proporção",
+          "margem"
+        ]
+      },
+      "evitar": [
+        "texto atravessando a borda da prancheta"
+      ],
+      "revisao": {
+        "ferramenta": "ai_get_artboard_preview",
+        "confere": "texto e logo dentro de um card"
+      }
+    },
+    {
+      "tool": "ai_recipe_pop_out",
+      "app": "illustrator",
+      "nome": "Pop-out no Illustrator",
+      "entrega": "Sujeito recortado no Photoshop e mascarado na forma no Illustrator, num grupo",
+      "pecas": "post, capa",
+      "look": {
+        "forma": "círculo por padrão",
+        "corte": "parte de cima sai da forma"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "foto com o sujeito"
+        ],
+        "opcional": [
+          "forma, cor e traço",
+          "linha de corte"
+        ]
+      },
+      "evitar": [
+        "linha de corte no pescoço"
+      ],
+      "revisao": {
+        "ferramenta": "ai_get_artboard_preview",
+        "confere": "onde o corpo sai da forma"
+      }
+    },
+    {
+      "tool": "id_recipe_flyer",
+      "app": "indesign",
+      "nome": "Flyer ou cartaz pronto para impressão",
+      "entrega": "Documento novo com amostras e estilos do kit, imagem com sangria, texto, botão de CTA e rodapé",
+      "pecas": "flyer, cartaz",
+      "look": {
+        "layouts": "imagem-topo, imagem-cheia, lateral",
+        "estilos": "Chamada, Titulo, Subtitulo, Corpo, Lista, CTA, Rodape"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "título e texto"
+        ],
+        "opcional": [
+          "kit de marca",
+          "imagem",
+          "logo",
+          "tamanho"
+        ]
+      },
+      "evitar": [
+        "texto estourado",
+        "imagem RGB no impresso"
+      ],
+      "revisao": {
+        "ferramenta": "id_audit_document",
+        "confere": "texto estourado, tamanho mínimo, sangria, resolução e RGB"
+      }
+    },
+    {
+      "tool": "id_recipe_catalog",
+      "app": "indesign",
+      "nome": "Catálogo a partir de planilha",
+      "entrega": "Documento novo com um card por registro em grade, cabeçalho e rodapé numerado",
+      "pecas": "catálogo, tabela de preços, cardápio",
+      "look": {
+        "card": "imagem, código, nome, descrição, preço",
+        "preço": "R$ por padrão"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "planilha de produtos"
+        ],
+        "opcional": [
+          "pasta de imagens",
+          "colunas × linhas",
+          "kit de marca"
+        ]
+      },
+      "evitar": [
+        "descrições longas cortadas sem aviso"
+      ],
+      "revisao": {
+        "ferramenta": "id_audit_document",
+        "confere": "texto estourado e imagens faltando"
+      }
+    },
+    {
+      "tool": "id_recipe_manual_skeleton",
+      "app": "indesign",
+      "nome": "Esqueleto de manual",
+      "entrega": "Documento novo com capa, sumário, aberturas de capítulo e texto encadeado",
+      "pecas": "manual, guia, apostila",
+      "look": {
+        "páginas-mestre": "A (cabeçalho e número) e B (abertura)",
+        "estilos": "Titulo 1/2, Corpo, Lista, Aviso, Legenda"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "título e capítulos"
+        ],
+        "opcional": [
+          "kit de marca",
+          "páginas espelhadas"
+        ]
+      },
+      "evitar": [
+        "texto placeholder esquecido"
+      ],
+      "revisao": {
+        "ferramenta": "id_audit_document",
+        "confere": "sumário atualizado e texto estourado"
+      }
+    },
+    {
+      "tool": "lr_recipe_batch_develop",
+      "app": "lightroom",
+      "nome": "Lote a partir de uma foto aprovada",
+      "entrega": "Snapshot de segurança, sincronização sem recorte e máscaras e exposição igualada no grupo",
+      "pecas": "ensaio, evento, lote",
+      "look": {
+        "sincroniza": "revelação sem recorte, rotação, manchas, máscaras e Upright",
+        "exposição": "mediana igual à referência, até ±1,5 EV"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "fotos do mesmo grupo de luz",
+          "foto de referência ou preset"
+        ],
+        "opcional": [
+          "balanço de branco",
+          "exportação"
+        ]
+      },
+      "evitar": [
+        "misturar grupos de luz diferentes"
+      ],
+      "revisao": {
+        "ferramenta": "lr_photo_stats",
+        "confere": "mediana, altas estouradas e sombras esmagadas antes e depois"
+      }
+    },
+    {
+      "tool": "ae_create_lower_third",
+      "app": "after-effects",
+      "nome": "Lower third",
+      "entrega": "Nome e função nas fontes da marca, caixa que se ajusta ao texto, barra de destaque, comp transparente",
+      "pecas": "gráfico de vídeo",
+      "look": {
+        "caixa": "acompanha o texto (sourceRectAtTime)",
+        "fundo": "transparente"
+      },
+      "motion": {
+        "entrada": "com easing forte",
+        "saída": "espelhada na entrada"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "nome e função"
+        ],
+        "opcional": [
+          "kit de marca",
+          "caminho do .mogrt"
+        ]
+      },
+      "evitar": [
+        "caixa fixa que corta nomes longos"
+      ],
+      "revisao": {
+        "ferramenta": "ae_audit_motion",
+        "confere": "keyframes lineares e tempo de leitura"
+      }
+    },
+    {
+      "tool": "ae_create_title_card",
+      "app": "after-effects",
+      "nome": "Cartão de título",
+      "entrega": "Chamada e título que sobem por palavra, linha de destaque que se desenha, fundo da marca",
+      "pecas": "abertura, cartela",
+      "look": {
+        "chamada": "fonte de rótulo e cor de destaque",
+        "fundo": "marca, ou transparente"
+      },
+      "motion": {
+        "título": "palavras sobem e aparecem (animador por palavras)",
+        "linha": "desenha-se"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "título"
+        ],
+        "opcional": [
+          "chamada",
+          "kit de marca",
+          ".mogrt"
+        ]
+      },
+      "evitar": [
+        "título longo demais para o tempo de leitura"
+      ],
+      "revisao": {
+        "ferramenta": "ae_audit_motion",
+        "confere": "tempo de leitura e keyframes lineares"
+      }
+    },
+    {
+      "tool": "ae_create_counter",
+      "app": "after-effects",
+      "nome": "Contador animado",
+      "entrega": "Número que conta de → até com easing forte, rótulo abaixo, separadores brasileiros",
+      "pecas": "gráfico de vídeo, dado",
+      "look": {
+        "separadores": "1.234,5",
+        "rótulo": "abaixo do número"
+      },
+      "motion": {
+        "contagem": "easing forte",
+        "fim": "pequeno pulo de escala"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "valor final"
+        ],
+        "opcional": [
+          "valor inicial",
+          "prefixo e sufixo",
+          "casas decimais"
+        ]
+      },
+      "evitar": [
+        "contar rápido demais para ler o valor final"
+      ],
+      "revisao": {
+        "ferramenta": "ae_audit_motion",
+        "confere": "segura o valor final o tempo de leitura"
+      }
+    },
+    {
+      "tool": "ae_create_logo_reveal",
+      "app": "after-effects",
+      "nome": "Revelação de logo",
+      "entrega": "Círculo de destaque cresce atrás e o logo entra com easing forte e para no fim",
+      "pecas": "vinheta",
+      "look": {
+        "fundo": "marca",
+        "fim": "logo parado no último segundo ou mais"
+      },
+      "motion": {
+        "círculo": "cresce atrás",
+        "logo": "escala com easing forte"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "arquivo do logo"
+        ],
+        "opcional": [
+          "largura do logo",
+          "manter o círculo"
+        ]
+      },
+      "evitar": [
+        "logo ainda se mexendo no último quadro"
+      ],
+      "revisao": {
+        "ferramenta": "ae_audit_motion",
+        "confere": "último quadro parado e keyframes lineares"
+      }
+    },
+    {
+      "tool": "ae_create_transition",
+      "app": "after-effects",
+      "nome": "Kit de transição",
+      "entrega": "Cena A para cena B com um movimento nas cores da marca: wipe, círculo, push, zoom ou fade",
+      "pecas": "transição",
+      "look": {
+        "estilos": "wipe, circle, push, zoom, fade",
+        "cores": "da marca"
+      },
+      "motion": {
+        "movimento": "easing forte com motion blur"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "estilo"
+        ],
+        "opcional": [
+          "duração",
+          "ângulo",
+          "kit de marca"
+        ]
+      },
+      "evitar": [
+        "transição em todo corte"
+      ],
+      "revisao": {
+        "ferramenta": "ae_audit_motion",
+        "confere": "marcadores no início e fim do movimento e motion blur"
+      }
+    },
+    {
+      "tool": "pr_assemble_reel",
+      "app": "premiere",
+      "nome": "Reels de fala em uma chamada",
+      "entrega": "Clipes importados, pausas cortadas, legendas, trilha abaixada sob a fala, auditoria e exportação opcional",
+      "pecas": "reels de fala",
+      "look": {
+        "legenda": ".mogrt por fala ou trilha de legenda do Premiere",
+        "trilha": "em A2, abaixada sob a voz"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "clipes na ordem"
+        ],
+        "opcional": [
+          "música",
+          "glossário",
+          "formato",
+          "caminho de exportação"
+        ]
+      },
+      "evitar": [
+        "micro-cortes no meio de palavras",
+        "legenda fora de sincronia depois do corte"
+      ],
+      "revisao": {
+        "ferramenta": "pr_audit_timeline",
+        "confere": "buracos, mídia offline, loudness e duração"
+      }
+    },
+    {
+      "tool": "ps_recipe_sticker",
+      "app": "photoshop",
+      "nome": "Adesivo recortado",
+      "entrega": "PNG transparente com borda branca arredondada, sombra suave e inclinação opcional",
+      "pecas": "adesivo, figurinha, selo de produto",
+      "look": {
+        "borda": "branca, acompanha o contorno com cantos arredondados (camada Borda)",
+        "sombra": "suave sob a borda",
+        "inclinação": "-6° a 6° para parecer colado"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "foto ou PNG do objeto"
+        ],
+        "opcional": [
+          "espessura e cor da borda",
+          "inclinação",
+          "arquivo de saída"
+        ]
+      },
+      "evitar": [
+        "borda serrilhada seguindo cabelo ou pelos",
+        "sombra forte e longe do adesivo"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "borda contínua, sem falhas no recorte"
+      }
+    },
+    {
+      "tool": "ps_recipe_poster",
+      "app": "photoshop",
+      "nome": "Pôster em 8 estilos",
+      "entrega": "Documento editável com título encaixado na caixa, imagem, detalhes e CTA, mais PNG/JPG",
+      "pecas": "pôster, cartaz, flyer, capa de evento",
+      "look": {
+        "estilos": "boldType, popColor, retroPrint, surreal3D, splash, darkPremium, editorial, monoMagazine",
+        "texto": "encaixado na caixa: quebra e reduz; avisa quando não cabe",
+        "cores e fontes": "do estilo, ou do kit de marca / família de estilo"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "título",
+          "estilo"
+        ],
+        "opcional": [
+          "subtítulo",
+          "linhas de detalhe",
+          "CTA",
+          "foto",
+          "formato (feed, story, A4, A3)",
+          "kit de marca"
+        ]
+      },
+      "evitar": [
+        "texto longo demais no título",
+        "foto de baixa resolução em A3/A4"
+      ],
+      "revisao": {
+        "ferramenta": "ps_audit_document",
+        "confere": "contraste, tamanho mínimo de texto e margens"
+      }
+    },
+    {
+      "tool": "ps_recipe_product_scene",
+      "app": "photoshop",
+      "nome": "Cena de produto",
+      "entrega": "Foto de produto em cena editável: mesa vista de cima, flutuando com respingos, sombra de janela ou halo premium",
+      "pecas": "anúncio, post de produto, e-commerce",
+      "look": {
+        "flatLay": "vista de cima, sombra curta e uniforme",
+        "floatingSplash": "produto inclinado, brilho e gotas (ou PNG de splash)",
+        "windowShadow": "luz de janela cruzando produto e parede",
+        "premiumHalo": "fundo escuro, halo colorido, reflexo"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "foto do produto",
+          "cena"
+        ],
+        "opcional": [
+          "cor de fundo e de destaque",
+          "PNG de splash",
+          "kit de marca",
+          "formato"
+        ]
+      },
+      "evitar": [
+        "splash gerado por IA sem consentimento (gasta créditos)",
+        "sombra contrária à luz da foto"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "recorte limpo e sombra coerente com a luz"
+      }
+    },
+    {
+      "tool": "ps_recipe_marketplace_cards",
+      "app": "photoshop",
+      "nome": "Imagens para marketplaces",
+      "entrega": "JPG principal por marketplace (Mercado Livre, Shopee, Amazon) conferido pelas regras, e card de benefícios opcional",
+      "pecas": "foto principal de anúncio, card de benefícios",
+      "look": {
+        "fundo": "branco puro",
+        "produto": "centralizado, ocupando a parte exigida do quadro",
+        "card": "benefícios com marcadores só da 2ª imagem em diante"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "foto do produto",
+          "pasta de saída"
+        ],
+        "opcional": [
+          "marketplaces",
+          "benefícios e título do card",
+          "nome base (ASIN/EAN)"
+        ]
+      },
+      "evitar": [
+        "texto, selo ou logo na foto principal",
+        "produto pequeno ou cortado"
+      ],
+      "revisao": {
+        "ferramenta": "ps_recipe_marketplace_cards",
+        "confere": "o retorno ok/issues de cada arquivo"
+      }
+    },
+    {
+      "tool": "ps_recipe_before_after",
+      "app": "photoshop",
+      "nome": "Antes e depois",
+      "entrega": "Imagem comparativa lado a lado, dividida com alça ou empilhada, com rótulos",
+      "pecas": "retoque, tratamento de cor, limpeza, reforma",
+      "look": {
+        "split": "mesmo enquadramento, divisor com alça",
+        "sideBySide": "metades",
+        "stacked": "cima/baixo para story",
+        "rótulos": "pílulas ANTES/DEPOIS"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "foto antes",
+          "foto depois"
+        ],
+        "opcional": [
+          "layout",
+          "formato",
+          "textos dos rótulos"
+        ]
+      },
+      "evitar": [
+        "fotos com enquadramentos diferentes no modo split"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "as duas fotos alinhadas no divisor"
+      }
+    },
+    {
+      "tool": "ps_recipe_batch_watermark",
+      "app": "photoshop",
+      "nome": "Marca d'água em lote",
+      "entrega": "Cópias com logo ou texto (canto, centro ou repetido) numa pasta separada",
+      "pecas": "ensaio para aprovação, catálogo, portfólio",
+      "look": {
+        "posição": "canto, centro ou mosaico diagonal",
+        "opacidade": "40–70 %"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "pasta ou lista de imagens",
+          "pasta de saída diferente"
+        ],
+        "opcional": [
+          "logo ou texto",
+          "posição",
+          "tamanho",
+          "formato"
+        ]
+      },
+      "evitar": [
+        "gravar na pasta dos originais",
+        "marca tão forte que estraga a foto"
+      ],
+      "revisao": {
+        "ferramenta": "ps_recipe_batch_watermark",
+        "confere": "failed e skipped vazios"
+      }
+    },
+    {
+      "tool": "ps_recipe_batch_mockup",
+      "app": "photoshop",
+      "nome": "Mockups em lote",
+      "entrega": "Uma imagem de mockup por arte, trocando o conteúdo do Smart Object",
+      "pecas": "apresentação de estampas, capas, rótulos",
+      "look": {
+        "mockup": "PSD com Smart Object nomeado",
+        "saída": "JPG/PNG por arte"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "PSD de mockup",
+          "pasta das artes",
+          "pasta de saída"
+        ],
+        "opcional": [
+          "nome do Smart Object",
+          "sufixo"
+        ]
+      },
+      "evitar": [
+        "arte com proporção diferente do Smart Object"
+      ],
+      "revisao": {
+        "ferramenta": "ps_recipe_batch_mockup",
+        "confere": "failed vazio e mockup sem alterações"
+      }
+    },
+    {
+      "tool": "ps_recipe_id_photo",
+      "app": "photoshop",
+      "nome": "Foto 3x4 e passaporte",
+      "entrega": "JPG 300 ppi no tamanho do documento e folha 10x15 com cópias",
+      "pecas": "3x4, passaporte/visto 35x45, 5x7, 2x2 pol",
+      "look": {
+        "fundo": "liso (branco por padrão)",
+        "cabeça": "altura do padrão, centralizada",
+        "folha": "cópias com linhas de corte claras"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "retrato de frente"
+        ],
+        "opcional": [
+          "padrão",
+          "cor de fundo",
+          "queixo/topo manual (px)"
+        ]
+      },
+      "evitar": [
+        "foto de perto com distorção de lente",
+        "sombra no fundo"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "topo da cabeça e queixo nas medidas do padrão"
+      }
+    },
+    {
+      "tool": "ps_image_stack",
+      "app": "photoshop",
+      "nome": "Empilhamento de fotos",
+      "entrega": "Documento com a pilha: mediana sem pessoas, média sem ruído, foco empilhado ou exposições combinadas",
+      "pecas": "paisagem e arquitetura sem turistas, macro, interiores",
+      "look": {
+        "median": "remove o que se move (5+ fotos)",
+        "focus": "Auto-Blend com tons contínuos",
+        "exposure": "máscaras de luminosidade editáveis"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "2+ fotos da mesma cena"
+        ],
+        "opcional": [
+          "modo",
+          "alinhar",
+          "arquivo de saída"
+        ]
+      },
+      "evitar": [
+        "poucas fotos na mediana (sobram fantasmas)",
+        "cena com mudança de luz entre as fotos"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "fantasmas e bordas de alinhamento"
+      }
+    },
+    {
+      "tool": "ps_recipe_app_screens",
+      "app": "photoshop",
+      "nome": "Telas para App Store e Google Play",
+      "entrega": "Uma imagem por captura com título, fundo da marca e aparelho desenhado",
+      "pecas": "screenshots de loja",
+      "look": {
+        "tamanhos": "ios69 1320x2868, ios65, ipad13, android 1080x1920",
+        "aparelho": "moldura arredondada com sombra",
+        "texto": "benefício curto no topo"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "capturas do app"
+        ],
+        "opcional": [
+          "títulos",
+          "subtítulos",
+          "plataforma",
+          "kit de marca",
+          "pasta de saída"
+        ]
+      },
+      "evitar": [
+        "títulos longos",
+        "transparência no arquivo (as lojas recusam)"
+      ],
+      "revisao": {
+        "ferramenta": "ps_audit_document",
+        "confere": "tamanho exato e legibilidade do título"
+      }
+    },
+    {
+      "tool": "ai_recipe_isometric",
+      "app": "illustrator",
+      "nome": "Arte em face isométrica",
+      "entrega": "A arte selecionada projetada na face de cima, esquerda ou direita de uma caixa isométrica",
+      "pecas": "ícone isométrico, embalagem, infográfico 3D plano",
+      "look": {
+        "método": "escala, inclinação e rotação numa só matriz (ângulo de 30°)",
+        "traço": "acompanha a escala"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "arte plana selecionada",
+          "face"
+        ],
+        "opcional": []
+      },
+      "evitar": [
+        "texto que precisa ficar editável sem distorção (converta ou use estilo de texto em perspectiva)"
+      ],
+      "revisao": {
+        "ferramenta": "ai_get_artboard_preview",
+        "confere": "faces encaixando nas arestas da caixa"
+      }
+    },
+    {
+      "tool": "ai_recipe_chart",
+      "app": "illustrator",
+      "nome": "Gráfico vetorial a partir de dados",
+      "entrega": "Grupo com barras, linha ou rosca, rótulos de valor e de categoria, editável como vetor",
+      "pecas": "infográfico, relatório, post com dados",
+      "look": {
+        "tipos": "bar, barH, line, donut",
+        "eixo": "máximo arredondado",
+        "cores": "lista dada ou rampa da marca"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "tipo",
+          "dados (rótulo e valor)"
+        ],
+        "opcional": [
+          "posição e tamanho",
+          "cores",
+          "fonte",
+          "sufixo e casas decimais"
+        ]
+      },
+      "evitar": [
+        "rosca com mais de 6 fatias",
+        "rótulos longos em barras verticais (use barH)"
+      ],
+      "revisao": {
+        "ferramenta": "ai_get_artboard_preview",
+        "confere": "rótulos sem sobreposição"
+      }
+    },
+    {
+      "tool": "ai_recipe_icon_grid",
+      "app": "illustrator",
+      "nome": "Grade e auditoria de família de ícones",
+      "entrega": "Grade de linhas-guia que não imprime em cada prancheta e relatório de traços fora do padrão",
+      "pecas": "família de ícones, pictogramas",
+      "look": {
+        "grade": "24 px, respiro 2 px, quadrado, círculo, retrato e paisagem",
+        "auditoria": "espessura, ponta e junção mais comuns e os que fogem"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "documento com uma prancheta por ícone"
+        ],
+        "opcional": [
+          "tamanho",
+          "respiro",
+          "pranchetas"
+        ]
+      },
+      "evitar": [
+        "misturar traço e preenchimento sem regra",
+        "espessuras quebradas (1,33 px)"
+      ],
+      "revisao": {
+        "ferramenta": "ai_recipe_icon_grid",
+        "confere": "outlierCount zerado"
+      }
+    },
+    {
+      "tool": "ae_recipe_kinetic_type",
+      "app": "after-effects",
+      "nome": "Tipografia cinética",
+      "entrega": "Frase animada em 4 estilos: virar letra a letra, rolar numa janela, zoom lento abrindo as letras ou eco em cópias coloridas",
+      "pecas": "vinheta, abertura, post animado, reels",
+      "look": {
+        "tamanho": "cabe no quadro pela linha mais longa",
+        "cor": "texto do kit, cópias do eco no destaque"
+      },
+      "motion": {
+        "flip": "letras giram de -90° a 0° em 1,3 s",
+        "slot": "palavras sobem por baixo da janela em 1,1 s",
+        "pushIn": "escala 100→112 % e tracking abre durante toda a peça",
+        "echo": "pop 0→112→100 % e cópias atrasadas 70 ms cada"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "texto (2 a 6 palavras por linha)"
+        ],
+        "opcional": [
+          "estilo",
+          "kit de marca",
+          "quebras de linha"
+        ]
+      },
+      "evitar": [
+        "frase longa demais (vira texto pequeno)",
+        "eco com mais de 4 cópias em fundo claro"
+      ],
+      "revisao": {
+        "ferramenta": "ae_audit_motion",
+        "confere": "tempo de leitura e se o texto sai do quadro"
+      }
+    },
+    {
+      "tool": "ae_recipe_sale_countdown",
+      "app": "after-effects",
+      "nome": "Contagem regressiva de oferta",
+      "entrega": "Título, rótulo 'termina em', relógio HH:MM:SS que desce com o vídeo e botão de chamada",
+      "pecas": "story de oferta, live, anúncio",
+      "look": {
+        "relógio": "grande, cor do texto",
+        "título": "destaque, tracking aberto",
+        "botão": "pílula no destaque"
+      },
+      "motion": {
+        "pulso": "escala +5 % que decai em cada segundo",
+        "entrada": "elementos aparecem em cascata de 0,15 s"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "tempo inicial (horas, minutos, segundos)"
+        ],
+        "opcional": [
+          "título",
+          "rótulo",
+          "chamada",
+          "dias"
+        ]
+      },
+      "evitar": [
+        "relógio que pula de largura (use fonte com números tabulares se tiver)"
+      ],
+      "revisao": {
+        "ferramenta": "ae_get_comp_frame_preview",
+        "confere": "relógio legível e sem cortar"
+      }
+    },
+    {
+      "tool": "ae_recipe_particles",
+      "app": "after-effects",
+      "nome": "Partículas",
+      "entrega": "Neve, poeira, confete, faíscas ou bokeh com o CC Particle World, já cheias no primeiro quadro",
+      "pecas": "fundo animado, clima, celebração, abertura",
+      "look": {
+        "cor": "faíscas quentes, confete no destaque, neve branca",
+        "mistura": "adicionar ou tela sobre o fundo"
+      },
+      "motion": {
+        "pré-rolagem": "até 4 s antes do início",
+        "velocidade": "lenta para poeira e bokeh, rápida para faíscas"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "estilo"
+        ],
+        "opcional": [
+          "quantidade",
+          "tamanho",
+          "comp existente (intoComp)"
+        ]
+      },
+      "evitar": [
+        "partícula em cima de texto pequeno",
+        "bokeh forte demais competindo com o produto"
+      ],
+      "revisao": {
+        "ferramenta": "ae_get_comp_frame_preview",
+        "confere": "densidade e se cobre o assunto"
+      }
+    },
+    {
+      "tool": "ae_recipe_stop_motion",
+      "app": "after-effects",
+      "nome": "Efeito stop motion",
+      "entrega": "Quadros segurados, contorno 'fervendo' e tremidinha a cada quadro nas camadas que já existem",
+      "pecas": "animação artesanal, papel, colagem",
+      "look": {
+        "fps": "12 clássico, 8 mais picotado",
+        "fervura": "Turbulent Displace 3, tamanho 12"
+      },
+      "motion": {
+        "tremor": "2 px e 0,6° por quadro segurado"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "comp"
+        ],
+        "opcional": [
+          "camadas",
+          "fps",
+          "intensidade"
+        ]
+      },
+      "evitar": [
+        "aplicar em texto pequeno de leitura (fica difícil de ler)"
+      ],
+      "revisao": {
+        "ferramenta": "ae_get_comp_frame_preview",
+        "confere": "se o texto continua legível"
+      }
+    },
+    {
+      "tool": "ae_recipe_chart",
+      "app": "after-effects",
+      "nome": "Gráfico animado",
+      "entrega": "Barras que crescem, linha que se desenha ou rosca que enche por fatia, com valores e legenda editáveis",
+      "pecas": "explainer, relatório em vídeo, post de dados",
+      "look": {
+        "escala": "número redondo acima do maior valor",
+        "cores": "destaque ou uma cor por série",
+        "rótulos": "fonte de corpo, cinza secundário"
+      },
+      "motion": {
+        "barras": "0,8 s cada, 0,18 s entre elas",
+        "linha": "0,35 s por ponto",
+        "rosca": "1,6 s para a volta inteira"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "tipo",
+          "dados (rótulo e valor)"
+        ],
+        "opcional": [
+          "título",
+          "prefixo e sufixo",
+          "casas decimais",
+          "cores por série"
+        ]
+      },
+      "evitar": [
+        "mais de 8 barras num vídeo vertical",
+        "rosca com mais de 6 fatias"
+      ],
+      "revisao": {
+        "ferramenta": "ae_audit_motion",
+        "confere": "tempo de leitura dos valores"
+      }
+    },
+    {
+      "tool": "ae_recipe_map_journey",
+      "app": "after-effects",
+      "nome": "Rota no mapa",
+      "entrega": "Linha tracejada que se desenha pelas paradas, ponto que acompanha a ponta e nome de cada parada quando ela é alcançada",
+      "pecas": "vídeo de viagem, logística, história de marca",
+      "look": {
+        "linha": "destaque, 8 px, tracejada",
+        "paradas": "pinos com contorno, nomes com sombra"
+      },
+      "motion": {
+        "traço": "de 0,5 s até 1,2 s antes do fim",
+        "zoom do mapa": "100→108 % durante a peça"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "paradas (x, y em % do quadro)"
+        ],
+        "opcional": [
+          "imagem do mapa",
+          "nomes",
+          "espessura"
+        ]
+      },
+      "evitar": [
+        "paradas encostadas na borda (o nome sai do quadro)"
+      ],
+      "revisao": {
+        "ferramenta": "ae_get_comp_frame_preview",
+        "confere": "nomes legíveis sobre o mapa"
+      }
+    },
+    {
+      "tool": "ae_recipe_ken_burns",
+      "app": "after-effects",
+      "nome": "Ken Burns (fotos)",
+      "entrega": "Sequência de fotos que cobrem o quadro, com zoom lento alternado, deslize lateral e fusão suave",
+      "pecas": "slideshow, homenagem, antes e depois, institucional",
+      "look": {
+        "enquadramento": "cada foto cobre o quadro com folga para o deslize"
+      },
+      "motion": {
+        "zoom": "1,15× por foto, alternando entrada e saída",
+        "fusão": "0,6 s",
+        "deslize": "3 % da largura"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "fotos"
+        ],
+        "opcional": [
+          "segundos por foto",
+          "zoom",
+          "fusão"
+        ]
+      },
+      "evitar": [
+        "rostos cortados no zoom (confira o primeiro e o último quadro)"
+      ],
+      "revisao": {
+        "ferramenta": "ae_get_comp_frame_preview",
+        "confere": "rostos e horizontes no quadro"
+      }
+    },
+    {
+      "tool": "pr_plan_shorts",
+      "app": "premiere",
+      "nome": "Cortes curtos de um vídeo longo",
+      "entrega": "Lista dos melhores trechos de 20 a 60 s, com gancho, texto e motivo da nota, para virar reels ou shorts",
+      "pecas": "reels, shorts, TikTok a partir de live, aula ou podcast",
+      "look": {
+        "gancho": "primeira frase com pergunta, número ou palavra forte",
+        "fim": "frase completa, nunca a ideia pela metade"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "clipe transcrito (pr_native_transcript)"
+        ],
+        "opcional": [
+          "duração mínima, máxima e alvo",
+          "quantidade de cortes"
+        ]
+      },
+      "evitar": [
+        "abrir numa frase que depende da anterior",
+        "abrir na chamada para ação"
+      ],
+      "revisao": {
+        "ferramenta": "pr_export_frame_or_sequence",
+        "confere": "primeiro e último quadro de cada corte e se o gancho se entende sozinho"
+      }
+    },
+    {
+      "tool": "pr_cut_from_script",
+      "app": "premiere",
+      "nome": "Primeiro corte pelo roteiro",
+      "entrega": "Sequência com cada fala do roteiro tirada do take em que foi dita mais completa, em ordem e colada",
+      "pecas": "vídeo roteirizado, VSL, institucional, aula gravada em vários takes",
+      "look": {
+        "escolha": "take mais completo; empate vai para o mais recente",
+        "emendas": "sem buraco nem silêncio entre falas"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "roteiro em texto",
+          "takes transcritos"
+        ],
+        "opcional": [
+          "nota mínima por linha",
+          "onde começa na timeline"
+        ]
+      },
+      "evitar": [
+        "remendar uma fala não gravada com pedaços de outras",
+        "aplicar numa sequência com material"
+      ],
+      "revisao": {
+        "ferramenta": "pr_export_frame_or_sequence",
+        "confere": "quadros em cada emenda e a lista de linhas faltando dita à pessoa"
+      }
+    },
+    {
+      "tool": "pr_podcast_switch",
+      "app": "premiere",
+      "nome": "Podcast com troca de câmera por quem fala",
+      "entrega": "Câmeras cortadas nos mesmos pontos, com só a câmera de quem fala ativa (as outras desativadas, não apagadas)",
+      "pecas": "podcast, entrevista, mesa redonda com uma câmera por pessoa",
+      "look": {
+        "troca": "entra quem fala; os dois juntos vão para o plano aberto",
+        "plano mínimo": "2 s; o corte entra 0,2 s antes da fala"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "câmeras empilhadas e sincronizadas",
+          "um arquivo de áudio por microfone"
+        ],
+        "opcional": [
+          "faixa do plano aberto",
+          "deslocamento do áudio",
+          "plano mínimo"
+        ]
+      },
+      "evitar": [
+        "usar a mistura final como microfone (todos parecem falar)",
+        "apagar as câmeras fora do ar"
+      ],
+      "revisao": {
+        "ferramenta": "pr_export_frame_or_sequence",
+        "confere": "quadros logo depois de cada troca mostram quem está falando"
+      }
+    },
+    {
+      "tool": "ae_scene_3d",
+      "app": "after-effects",
+      "nome": "Produto 3D girando no estúdio",
+      "entrega": "Comp Advanced 3D com o produto, piso com sombra, luz de estúdio, reflexo do ambiente 360 e câmera em órbita",
+      "pecas": "produto girando, vitrine 3D, abertura com objeto 3D, pedestal",
+      "look": {
+        "fundo": "escuro e liso, piso que recebe sombra",
+        "luz": "chave quente, preenchimento frio, recorte por trás",
+        "movimento": "órbita lenta de 90° a 180° na duração toda"
+      },
+      "motion": {
+        "câmera": "órbita contínua, sem parar no meio",
+        "entrada e saída": "suaves (easy ease), sem tranco no primeiro e no último quadro"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "modelo GLB/glTF/OBJ (conferido com ae_inspect_model) ou uma forma básica"
+        ],
+        "opcional": [
+          "imagem 360 do ambiente",
+          "cor do piso",
+          "pedestal",
+          "duração"
+        ]
+      },
+      "evitar": [
+        "trocar a comp para 3D clássico depois de criar malhas",
+        "giro de 360° rápido",
+        "luz só de frente"
+      ],
+      "revisao": {
+        "ferramenta": "ae_render_queue",
+        "confere": "quadros no início, meio e fim: produto inteiro, sombra no piso, reflexo no material"
+      }
+    },
+    {
+      "tool": "id_recipe_brand_guidelines",
+      "app": "indesign",
+      "nome": "Manual de marca",
+      "entrega": "Documento InDesign de 5 páginas: capa, cores (HEX, RGB, CMYK e contraste), tipografia, logo com área de proteção e tamanho mínimo, usos incorretos",
+      "pecas": "manual de marca, guia de identidade, brand book enxuto",
+      "look": {
+        "página": "A4 paisagem, papel branco, capa na cor da marca",
+        "ritmo": "um assunto por página, título que diz a regra"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "nome da marca",
+          "kit de marca (ou estilo:<id>)"
+        ],
+        "opcional": [
+          "logo para fundo claro e para fundo escuro",
+          "CMYK oficial no kit",
+          "área de proteção",
+          "tamanho mínimo",
+          "uso de cada cor"
+        ]
+      },
+      "evitar": [
+        "CMYK convertido automaticamente apresentado como oficial",
+        "mais de duas famílias de fonte",
+        "exemplos de uso incorreto sem o motivo escrito"
+      ],
+      "revisao": {
+        "ferramenta": "id_get_page_preview",
+        "confere": "cada página: amostras com os valores certos, logo inteiro e centralizado, área de proteção tracejada, os quatro usos incorretos marcados"
+      }
+    },
+    {
+      "tool": "id_recipe_presentation",
+      "app": "indesign",
+      "nome": "Apresentação suíça ou revista",
+      "entrega": "Documento InDesign 16:9 com um slide por página (capa, seção, afirmação, dados, lista, imagem, citação, fim) e estilos AP nomeados",
+      "pecas": "apresentação de resultados, palestra, pitch, aula",
+      "look": {
+        "suico": "alinhado à esquerda, fio na cor de destaque acima do título, números enormes",
+        "revista": "título serifado, chamada em caixa alta, foto em meia página, texto sobre faixa"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "lista de slides com tipo e título"
+        ],
+        "opcional": [
+          "kit de marca",
+          "fotos reais de 1920 px ou mais",
+          "números com fonte"
+        ]
+      },
+      "evitar": [
+        "título que só diz o assunto",
+        "mais de 5 itens numa lista",
+        "texto direto sobre a foto"
+      ],
+      "revisao": {
+        "ferramenta": "id_get_page_preview",
+        "confere": "um slide por vez: título que afirma a conclusão, nada estourado, números com fonte"
+      }
+    },
+    {
+      "tool": "ps_recipe_parallax_planes",
+      "app": "photoshop",
+      "nome": "Foto em planos para paralaxe",
+      "entrega": "PNGs transparentes de céu, terreno e sujeito, cada um com a profundidade sugerida, prontos para o ae_parallax_scene",
+      "pecas": "vídeo de abertura, post animado, reels, apresentação",
+      "look": {
+        "céu": "estendido para baixo da linha do horizonte com cópias desfocadas (sem buraco quando a câmera anda)",
+        "sujeito": "Selecionar assunto; buraco do fundo com Preenchimento sensível ao conteúdo (sem créditos)"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "foto real ou geração (paisagem com céu, ou pessoa/produto em cena)"
+        ],
+        "opcional": [
+          "split ceu, sujeito ou ceu-e-sujeito",
+          "pasta de saída"
+        ]
+      },
+      "evitar": [
+        "desenhos ou ilustrações chapadas (Selecionar céu e assunto precisam de foto)",
+        "foto pequena: o plano de fundo é ampliado na câmera"
+      ],
+      "revisao": {
+        "ferramenta": "ps_get_canvas_snapshot",
+        "confere": "borda do recorte e o céu logo abaixo do horizonte"
+      }
+    },
+    {
+      "tool": "ae_parallax_scene",
+      "app": "after-effects",
+      "nome": "Paralaxe 2.5D com fotos",
+      "entrega": "Comp 3D com cada foto num plano de profundidade, câmera em movimento, texto entre os planos (passando atrás da pessoa) e foco no sujeito",
+      "pecas": "abertura, vinheta, reels, apresentação de marca",
+      "look": {
+        "planos": "céu longe (3000), terreno (1200), pessoa em 0; cada plano cobre o quadro desde o 1º quadro",
+        "texto": "título atrás da pessoa (profundidade 400 a 600); assinatura presa à tela com fixo"
+      },
+      "motion": {
+        "câmera": "empurrar-lateral com amount 0,5 a 0,6, easing nas duas pontas",
+        "texto": "atravessar da direita para a esquerda ou letras subindo",
+        "foco": "profundidade de campo no sujeito (blur 0,5)"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "planos (PNG com transparência ou foto inteira)"
+        ],
+        "opcional": [
+          "textos",
+          "movimento",
+          "amount",
+          "foco",
+          "kit de marca"
+        ]
+      },
+      "evitar": [
+        "texto perto da câmera sem fixo (escorrega para fora do quadro)",
+        "foto de 1K como fundo: o aviso de ampliação pede imagem maior"
+      ],
+      "revisao": {
+        "ferramenta": "ae_get_comp_frame_preview",
+        "confere": "bordas dos planos no primeiro e no último quadro e o texto dentro da área segura"
+      }
+    },
+    {
+      "tool": "ae_product_label",
+      "app": "after-effects",
+      "nome": "Rótulo em embalagem 3D",
+      "entrega": "GLB do modelo com o rótulo da marca enrolado no corpo (coordenadas cilíndricas) e metal no resto, pronto para o ae_scene_3d",
+      "pecas": "lata, garrafa, pote, embalagem cilíndrica",
+      "look": {
+        "rótulo": "imagem na proporção indicada em suggestedPixels (lata: 2,07 : 1)",
+        "material": "rótulo levemente metálico (0,35), metal no resto"
+      },
+      "motion": {
+        "depois": "ae_scene_3d animate entrada + mostrar-rotulo e órbita com push 0,2"
+      },
+      "entradas": {
+        "obrigatorio": [
+          "modelo FBX, glTF ou GLB",
+          "imagem do rótulo"
+        ],
+        "opcional": [
+          "malha",
+          "faixa",
+          "frente",
+          "cores do metal"
+        ]
+      },
+      "evitar": [
+        "rótulo com proporção diferente da sugerida (estica)",
+        "elementos cortados na emenda das bordas esquerda e direita"
+      ],
+      "revisao": {
+        "ferramenta": "ae_get_comp_frame_preview",
+        "confere": "logo legível de frente e emenda escondida atrás"
+      }
+    }
+  ]
+}

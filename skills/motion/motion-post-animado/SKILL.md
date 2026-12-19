@@ -1,6 +1,12 @@
 ---
 name: motion-post-animado
 description: Transformar uma arte estática do Photoshop ou Illustrator em post animado (feed 4:5, story/reels 9:16, capa animada) no After Effects — importar camadas, texto editável, paralaxe/câmera, revelações curtas, loop ou final parado — e renderizar leve para rede social. Use para dar movimento a artes de campanha já aprovadas.
+entrega: "Post estático transformado em post animado para feed ou story"
+pecas: "post animado, capa animada"
+fornecer: "obrigatório: PSD ou AI da arte"
+exemplos: "Anima esse post | Faz uma versão animada do carrossel"
+vizinhas: "motion-graficos-de-video (gráfico para vídeo)"
+depois: "qa-revisao-video"
 ---
 
 # motion-post-animado — a arte aprovada ganha movimento

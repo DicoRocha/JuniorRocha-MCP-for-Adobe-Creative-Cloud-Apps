@@ -1,6 +1,12 @@
 ---
 name: app-after-effects
 description: Contrato do After Effects no MCP — cores 0–1, tempo em segundos, índices a partir de 1, caminhos de propriedade por matchName, árvore de decisão das ferramentas ae_*, script livre seguro (curto, sem salvar dentro), salvar/novo projeto sem diálogo, prévia sem travar e armadilhas (Dynamic Link aberto no Premiere, texto alinhado à esquerda, banding). Use ao trabalhar no After Effects por ferramentas ae_*.
+entrega: "Regras e escolha das ferramentas ae_* para trabalhar no After Effects sem erro"
+pecas: "contrato do app"
+fornecer: "obrigatório: After Effects aberto; opcional: projeto .aep"
+exemplos: "Anima esse título no After | Monta a composição 1080×1920 da vinheta"
+vizinhas: "app-premiere (edição de vídeo); motion-fundamentos (ofício de animação)"
+depois: "motion-fundamentos; motion-direcao-de-arte"
 ---
 
 # app-after-effects — contrato e decisões
@@ -48,7 +54,8 @@ Referência: `references/ae-matchnames.md`. Ofício: `motion-fundamentos`.
 Ternário encadeado só com parênteses (`a ? x : (b ? y : z)`): sem eles o ExtendScript avalia errado.
 
 Roda num grupo de desfazer, com diálogos suprimidos. Regras:
-- **Uma comp por chamada**, poucos objetivos. Script longo trava: com o script rodando o After não responde (o painel mostra "Executando: script · N s"). Projeto grande: monte **uma cena por chamada** (`$.evalFile` de um arquivo por cena), cada uma em até ~20 s.
+- **Uma comp por chamada**, poucos objetivos. Script longo trava: com o script rodando o After não responde (o painel mostra "Executando: script · N s"). Projeto grande: monte **uma cena por chamada** com `ae_run_script_file { filePath }` (um .jsx por cena): roda agendado no After, espera o resultado e recusa projeto "Sem título" (`NO_PROJECT`). Termine o .jsx com uma linha de status (`"ok 42 camadas"`), que volta em `result`. Acima de ~70 s, chame dentro do `jradb_code` com `background: true` e `timeoutSeconds` maior.
+- **Não faça o agendamento à mão** (`app.scheduleTask` + `$.setenv`): desde a 1.17.0 `ae_manage_project` (open, save, import, new) e `ae_run_script_file` já rodam agendados e devolvem quando terminam.
 - **Não chame `app.project.save()` no script** — salve com `ae_manage_project` em outra chamada.
 - Ache comps por nome percorrendo `app.project.item(i)`.
 - **Depois de `addProperty`, pegue as referências de novo** pelo caminho (`layer.property("ADBE Root Vectors Group").property(1)...`):
@@ -78,6 +85,17 @@ Roda num grupo de desfazer, com diálogos suprimidos. Regras:
   [0,0,−zoom] quando criada por script: posicione em [w/2, h/2, −zoom].
 - "Undo group mismatch" ao renderizar: corrigido na ponte 1.3.2 (o render fecha o grupo de desfazer antes).
 - Regra: o aviso "Undo group mismatch" não pode aparecer. Em `ae_execute_extendscript` não escreva `app.beginUndoGroup`/`endUndoGroup` (o MCP já agrupa) e não salve, abra projeto nem renderize no mesmo script: use `ae_manage_project` e `ae_render_queue` em chamadas separadas. A ponte ainda fecha qualquer grupo que sobrar.
+- **Tela Inicial (Home) aberta:** as operações de projeto não andam (`SCHEDULED_TASK_TIMEOUT`). Peça para fechar a Home.
+- **Abrir projeto com o After já aberto:** `jradb_launch_app { app: "after-effects", filePath }` abre o .aep de fato e confirma; antes de montar, confira em `ae_get_project_info` que `projectFile` é o projeto certo.
+- **Templates de render:** `ae_render_queue { listTemplates: true }` lista os nomes sem deixar o projeto com alterações (fica em cache). Funcionaram no AE 27: `Best Settings` e `H.264 - Match Render Settings - 15 Mbps`.
+- **Acompanhar o aerender:** `media_job_status { jobId, waitSeconds: 45 }` espera até 45 s e mostra a última linha de progresso; o job continua visível mesmo se o servidor reiniciar.
+- **Parentesco por script:** `layer.parent = nulo` compensa a posição no tempo atual da comp; se o nulo já tem chaves, os filhos ficam deslocados. Parenteie primeiro e anime o nulo depois.
+- **Source Text com chave:** antes da primeira chave o texto assume o valor dela. Ao trocar o texto num instante t, crie também uma chave em 0 com o texto original.
+- **Trim Paths:** `addProperty("ADBE Vector Filter - Trim")` entra depois do contorno e não corta o traço: mova o Trim para antes do Stroke (`moveTo`).
+- **Sombra com Gaussian Blur em camada de forma:** deixe "Repeat Edge Pixels" desligado; ligado, a sombra corta reto no limite da camada e vira um bloco cinza.
+- **Track matte:** várias camadas podem usar o mesmo matte (`setTrackMatte(m, TrackMatteType.ALPHA)`), bom para trocar a imagem dentro da mesma janela.
+- **`setTemporalEaseAtKey`:** o número de `KeyframeEase` depende da propriedade (1 em posição espacial, 2 ou 3 em escala). Tente 1, 2 e 3.
+- **Escala que cresce do zero:** não crie uma chave de "hold" antes da entrada; ler o valor no instante da entrada devolve 0 e a camada fica em 0. A primeira chave da entrada já segura o valor.
 - Degradê em 8 bits mostra faixas: projeto em 16 bpc (`app.project.bitsPerChannel = 16`) ou grão leve.
 - Prévia PNG de comp transparente aparece com fundo branco: é o alfa, não erro.
 - Efeito por nome de tela falha em AE traduzido: use matchName (`ADBE Glo2`, `ADBE Gaussian Blur 2`).

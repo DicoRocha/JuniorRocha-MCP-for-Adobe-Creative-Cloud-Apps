@@ -22,6 +22,7 @@ Documents, text frames, styles, tables, links, data merge, preflight and export.
 | [`id_create_table`](#id_create_table) | Create a table in a new text frame from a 2-D array of values (rows × columns), with header rows, table style and header fill. |
 | [`id_manage_layers`](#id_manage_layers) | List, add, rename, show/hide, lock/unlock or remove document layers. |
 | [`id_preflight`](#id_preflight) | Check the document before export: overset text, missing or modified links, low-resolution images (minPpi), missing fonts, empty text frames, and optionally a named preflight… |
+| [`id_analyze_reference`](#id_analyze_reference) | Read a reference layout (a magazine, annual report or brochure template: .indt, .indd or .idml on disk, or an open document) and describe how it is built, to make new pieces in… |
 | [`id_links`](#id_links) | List placed files (links) with status, update modified links, or relink one (name + newPath). |
 | [`id_export`](#id_export) | Export the active document: PDF (with a PDF preset such as '[High Quality Print]' or '[PDF/X-4:2008]' and a page range), JPG/PNG (resolution, page range), IDML, reflowable EPUB… |
 | [`id_manage_sections`](#id_manage_sections) | Sections and page numbering: list the sections, or set one starting on a page (start number or continue, numbering style arabic / romanUpper / romanLower / lettersUpper /… |
@@ -39,6 +40,8 @@ Documents, text frames, styles, tables, links, data merge, preflight and export.
 | [`id_recipe_flyer`](#id_recipe_flyer) | Recipe: a print-ready flyer/poster in one call, in a NEW InDesign document. |
 | [`id_recipe_catalog`](#id_recipe_catalog) | Recipe: product catalogue / price list from a spreadsheet in one call, in a NEW InDesign document. |
 | [`id_recipe_manual_skeleton`](#id_recipe_manual_skeleton) | Recipe: skeleton of a manual / handbook / guide in one call, in a NEW InDesign document (facing pages by default, white paper theme). |
+| [`id_recipe_brand_guidelines`](#id_recipe_brand_guidelines) | Recipe: a brand guidelines document (manual de marca) in a NEW InDesign document, 5 pages, from the brand kit (kitPath, or estilo:<id>): cover in the brand colour with the… |
+| [`id_recipe_presentation`](#id_recipe_presentation) | Recipe: a presentation in a NEW InDesign document, one slide per page (16:9, 1920x1080 px), in one of two layout families: suico (flush-left grid, accent rule above the title,… |
 
 ## `id_organize_objects`
 
@@ -79,6 +82,7 @@ Create (size, pages, facing pages, margins, columns, bleed, print or web intent)
 | `intent` | `print` · `web` |  |  |
 | `filePath` | string |  | For open / save (.indd). |
 | `save` | boolean |  | For close: save first. |
+| `discardChanges` | boolean |  | close: close without saving when the document has unsaved changes (otherwise UNSAVED_CHANGES). Only when the person asked. |
 | `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
 
 ## `id_manage_pages`
@@ -304,12 +308,32 @@ List, add, rename, show/hide, lock/unlock or remove document layers.
 
 ## `id_preflight`
 
-Check the document before export: overset text, missing or modified links, low-resolution images (minPpi), missing fonts, empty text frames, and optionally a named preflight profile. ok=true means no errors.
+Check the document before export: overset text, missing or modified links, low-resolution images (minPpi), missing fonts, empty text frames, and optionally a named preflight profile. Layout checks (default on): edges stuck between the page edge and the margin, edges that pass the page edge but stop short of the bleed, text frames that start between columns, overlapping text frames, text over pictures, and text whose contrast with the fill behind it is below WCAG (4.5:1, or 3:1 from 18 pt / 14 pt bold). ok=true means no errors; layout findings are warnings and info.
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `minPpi` | number |  |  Default: `250`. |
+| `layoutChecks` | boolean |  |  Default: `true`. |
 | `profile` | string |  | Name of an InDesign preflight profile, e.g. '[Basic] (working)'. |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `id_analyze_reference`
+
+Read a reference layout (a magazine, annual report or brochure template: .indt, .indd or .idml on disk, or an open document) and describe how it is built, to make new pieces in that language: format and bleed, margins, columns, gutter and baseline grid; parent pages and how many pages use each; the type actually used (style, font, size and leading in pt, alignment, caps, share of the characters, role: corpo / texto / subtitulo / titulo / legenda), the type scale and characters per line; fonts that are missing; colours by use (text by characters, fills by area); the rhythm of each spread (picture / text / shape / white %, full-bleed pictures, empty picture frames, kind: capa, abertura, foto sangrada, texto corrido, grade de fotos, misto). A template opens as a hidden copy and closes again. Optional: previewFolder (a JPG per spread, to look at the layout), kitPath (a kit file with fonts and colours by role that kitPath of every recipe accepts), importInto (load the paragraph, character, object and table styles into another open document; same-name styles are kept unless overwriteStyles). Analysis only reads: it never changes the reference.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `filePath` | string |  | The reference on disk (.indt, .indd, .idml). Without it: the open document (documentName). |
+| `previewFolder` | string |  | Folder for espelho_01.jpg, espelho_02.jpg... |
+| `previewSpreads` | integer |  | How many spreads to export (default 12). |
+| `previewPpi` | number |  | Preview resolution (default 72). |
+| `kitPath` | string |  | Write a kit JSON here (cores by uso + tipos titulo / corpo / rotulo). |
+| `importInto` | string |  | Name of an open document that receives the reference's styles. |
+| `overwriteStyles` | boolean |  | importInto: replace the target's styles of the same name (default: keep them). |
+| `maxParagraphs` | integer |  | Paragraphs read for the type survey (default 6000). |
+| `maxSpreads` | integer |  | Spreads read for the rhythm (default 80). |
+| `maxStyles` | integer |  | Type rows returned, most used first (default 25). |
+| `keepOpen` | boolean |  | Leave the reference open (hidden) after the analysis. |
 | `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
 
 ## `id_links`
@@ -528,7 +552,7 @@ Recipe: a print-ready flyer/poster in one call, in a NEW InDesign document. Bran
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
-| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, cmyk oficial, tipos titulo/corpo/rotulo). |
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, cmyk oficial, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico). |
 | `colors` | object |  | '#RRGGBB' per role; overrides the kit. |
 | `fonts` | object |  | Font names (PostScript or 'Family\tStyle'). |
 | `theme` | `marca` · `papel` |  | marca: page in the kit background colour (default); papel: white paper, dark text. |
@@ -562,7 +586,7 @@ Recipe: product catalogue / price list from a spreadsheet in one call, in a NEW 
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
-| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, cmyk oficial, tipos titulo/corpo/rotulo). |
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, cmyk oficial, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico). |
 | `colors` | object |  | '#RRGGBB' per role; overrides the kit. |
 | `fonts` | object |  | Font names (PostScript or 'Family\tStyle'). |
 | `theme` | `marca` · `papel` |  | marca: page in the kit background colour (default); papel: white paper, dark text. |
@@ -599,7 +623,7 @@ Recipe: skeleton of a manual / handbook / guide in one call, in a NEW InDesign d
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
-| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, cmyk oficial, tipos titulo/corpo/rotulo). |
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, cmyk oficial, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico). |
 | `colors` | object |  | '#RRGGBB' per role; overrides the kit. |
 | `fonts` | object |  | Font names (PostScript or 'Family\tStyle'). |
 | `theme` | `marca` · `papel` |  | marca: page in the kit background colour (default); papel: white paper, dark text. |
@@ -627,3 +651,65 @@ Recipe: skeleton of a manual / handbook / guide in one call, in a NEW InDesign d
 | `chapterOnRight` | boolean |  | Chapters open on a right-hand page (default true). |
 | `placeholderParagraphs` | integer |  | Placeholder paragraphs per section (default 2). |
 | `placeholderText` | string |  |  |
+
+## `id_recipe_brand_guidelines`
+
+Recipe: a brand guidelines document (manual de marca) in a NEW InDesign document, 5 pages, from the brand kit (kitPath, or estilo:<id>): cover in the brand colour with the logo; colours with a chip, use, HEX, RGB and CMYK (official CMYK from the kit, or marked as an automatic conversion) and the contrast of the text pairs; typography (specimen, character set and use of the title, body and label fonts, plus a hierarchy sample whose heading states the conclusion); logo on light and dark backgrounds with its clear space and minimum size; and what not to do (stretched, rotated, low contrast, effects). Without logoPath the brand name stands in. Named styles 'MM ...'. Pair it with ai_extract_tokens / ai_style_guide when the brand lives in Illustrator. Audited, preview, optional .indd and PDF.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, cmyk oficial, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico). |
+| `colors` | object |  | '#RRGGBB' per role; overrides the kit. |
+| `fonts` | object |  | Font names (PostScript or 'Family\tStyle'). |
+| `theme` | `marca` · `papel` |  | marca: page in the kit background colour (default); papel: white paper, dark text. |
+| `colorSpace` | `cmyk` · `rgb` |  | Default cmyk (print); rgb for screen-only PDFs. |
+| `size` | `A3` · `A4` · `A5` · `A6` · `carta` · `quadrado` · `dl-envelope` |  | Default A4. |
+| `orientation` | `retrato` · `paisagem` |  |  |
+| `width` | number |  | Custom page width in mm (with height). |
+| `height` | number |  |  |
+| `bleed` | number |  | mm, default 3. |
+| `margin` | number |  | mm, default 12. |
+| `savePath` | string |  | Save the .indd here. |
+| `pdfPath` | string |  | Export a PDF here. |
+| `pdfPreset` | string |  | Default '[High Quality Print]' (cmyk) or '[Smallest File Size]' (rgb). |
+| `cropMarks` | boolean |  | Crop/bleed marks in the PDF (ask the print shop). |
+| `previewPath` | string |  |  |
+| `organize` | boolean |  | Group cards, buttons and icon + text blocks on each page (id_organize_objects). Default: `true`. |
+| `brandName` | string | yes |  |
+| `tagline` | string |  |  |
+| `version` | string |  | e.g. 'Versão 1.0 · dezembro 2026'. |
+| `logoPath` | string |  | Logo for light backgrounds (.ai, .pdf, .svg, .png). |
+| `logoDarkPath` | string |  | Logo version for dark backgrounds (default: logoPath). |
+| `clearSpace` | number |  | Clear space around the logo as a share of its height (default 0.25). |
+| `minLogoMm` | number |  | Minimum printed width in mm (default 20). |
+| `minLogoPx` | integer |  | Minimum screen width in px (default 120). |
+| `colorUses` | object |  | How each colour is used, one line each (defaults describe the role). |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `id_recipe_presentation`
+
+Recipe: a presentation in a NEW InDesign document, one slide per page (16:9, 1920x1080 px), in one of two layout families: suico (flush-left grid, accent rule above the title, huge numbers; default kit estilo:suico) or revista (editorial: serif headline, kicker, half-page pictures, text on a band over photos; default kit estilo:editorial). Slide types: capa, secao, afirmacao, dados (up to 3 big numbers + source), lista (up to 5 items), imagem, citacao, fim. Titles of content slides should state the conclusion ('As vendas cresceram 18%'), not the topic ('Resultados'): topic-only titles come back in titleWarnings. Named styles 'AP ...', RGB, preview of slide 1, optional .indd and PDF.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json (cores por uso, cmyk oficial, tipos titulo/corpo/rotulo). Or 'estilo:<id>' for a style family of skills/_shared/estilos.json (e.g. estilo:suico). |
+| `colors` | object |  | '#RRGGBB' per role; overrides the kit. |
+| `fonts` | object |  | Font names (PostScript or 'Family\tStyle'). |
+| `theme` | `marca` · `papel` |  | marca: page in the kit background colour (default); papel: white paper, dark text. |
+| `colorSpace` | `cmyk` · `rgb` |  | Default cmyk (print); rgb for screen-only PDFs. |
+| `size` | `A3` · `A4` · `A5` · `A6` · `carta` · `quadrado` · `dl-envelope` |  | Default A4. |
+| `orientation` | `retrato` · `paisagem` |  |  |
+| `width` | number |  | Custom page width in mm (with height). |
+| `height` | number |  |  |
+| `bleed` | number |  | mm, default 3. |
+| `margin` | number |  | mm, default 12. |
+| `savePath` | string |  | Save the .indd here. |
+| `pdfPath` | string |  | Export a PDF here. |
+| `pdfPreset` | string |  | Default '[High Quality Print]' (cmyk) or '[Smallest File Size]' (rgb). |
+| `cropMarks` | boolean |  | Crop/bleed marks in the PDF (ask the print shop). |
+| `previewPath` | string |  |  |
+| `organize` | boolean |  | Group cards, buttons and icon + text blocks on each page (id_organize_objects). Default: `true`. |
+| `layout` | `suico` · `revista` |  |  Default: `"suico"`. |
+| `slides` | object[] | yes |  |
+| `folios` | boolean |  | Slide numbers (default true). |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |

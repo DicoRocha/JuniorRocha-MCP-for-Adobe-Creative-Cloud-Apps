@@ -35,6 +35,19 @@ Shapes, paths, pathfinder, gradients, live effects, swatches, artboards and expo
 | [`ai_execute_menu_or_action`](#ai_execute_menu_or_action) | Execute any Illustrator menu command string (`app.executeMenuCommand`, e.g. |
 | [`ai_send_cpp_script_message`](#ai_send_cpp_script_message) | Native C++ SDK Bridge (`AIScriptMessageSuite` from Adobe Illustrator 2026 SDK): Send a message selector and JSON/string payload via `app.sendScriptMessage(pluginName, selector,… |
 | [`ai_execute_extendscript`](#ai_execute_extendscript) | Illustrator ExtendScript escape hatch: execute arbitrary .jsx ExtendScript code in Adobe Illustrator (works via CEP WebSocket or zero-plugin Windows COM DoJavaScript). |
+| [`ai_extract_tokens`](#ai_extract_tokens) | Design tokens of the open Illustrator file: colours actually used (fills, strokes, text; merged when nearly equal, ranked by area/use, with swatch names), fonts and the type… |
+| [`ai_style_guide`](#ai_style_guide) | Draws a style guide next to the artboard, on its own NON-PRINTING layer ('Guia de estilo (nao imprime)', redrawn on each call): colour chips with hex and swatch name, a sample… |
+| [`ai_check_contrast`](#ai_check_contrast) | WCAG contrast: for colour pairs you give, or for every text frame of the open file against the filled shape under its centre (else the white artboard). |
+| [`ai_check_text`](#ai_check_text) | Finds forgotten placeholder text (lorem ipsum, XXX, 'Título aqui', 'seu texto', [brackets], TBD) in every text frame, overset text, and words spelled more than one way (e-mail… |
+| [`ai_logo_stress_test`](#ai_logo_stress_test) | Stress test of a logo before the logo package: copies the logo (artboard art or the selection) into a sheet at 16, 32 and 64 px high, in its colours, in one colour and inverted… |
+| [`ai_prepress`](#ai_prepress) | Prepress: cropMarks draws crop marks (Registration colour, 0.25 pt, offset from the trim) at every artboard corner on a 'Marcas de corte' layer; overprintBlack sets plain black… |
+| [`ai_symbols`](#ai_symbols) | Symbols: list (with instance counts), place an instance (x, y, scale %), replace every instance (or those of one symbol) with another symbol, create a symbol from the… |
+| [`ai_links`](#ai_links) | Placed images: list (file, missing), relink (all, those whose path contains 'from', or only missing ones) to a file ('to') or to the same file name in another folder… |
+| [`ai_import_svg`](#ai_import_svg) | Imports an SVG (or other vector file) into the open document as editable paths in a group — not a linked or embedded image — at x/y (top-left, pt) and optional width. |
+| [`ai_color_ramp`](#ai_color_ramp) | Tonal ramp (50–900) from a brand colour, added as swatches named '<name> 50' … '<name> 900' (same hue, lightness 96 % → 14 %), with each step's contrast on white and on black… |
+| [`ai_recipe_isometric`](#ai_recipe_isometric) | Recipe: puts the selected flat art onto an isometric face (top, left or right) with one exact matrix — the scale/shear/rotate (SSR) method in one step — so icons, labels and… |
+| [`ai_recipe_chart`](#ai_recipe_chart) | Recipe: chart from data as plain editable vector (not an Illustrator graph object): bar (vertical), barH (horizontal), line or donut, with value labels, category labels and a… |
+| [`ai_recipe_icon_grid`](#ai_recipe_icon_grid) | Recipe: icon family consistency. |
 | [`ai_recipe_logo_package`](#ai_recipe_logo_package) | Recipe: logo delivery package from the OPEN Illustrator document (approved logo on one artboard; an artboard named 'simbolo'/'icone'/'symbol' is used for the square marks). |
 | [`ai_recipe_carousel_artboards`](#ai_recipe_carousel_artboards) | Seamless Instagram carousel in Illustrator: a new document with count artboards side by side and NO space between them (named 01..NN, default 1080x1440 pt = px, 3:4), a layer… |
 | [`ai_recipe_pop_out`](#ai_recipe_pop_out) | Recipe: 'out of bounds' / pop-out portrait built with clipping masks in the OPEN Illustrator document (also asked for as: person coming out of a circle, breaking the frame). |
@@ -78,6 +91,7 @@ Create, open, save, save-as, or close an Adobe Illustrator document (.ai, .svg, 
 | `numArtboards` | integer |  |  Default: `1`. |
 | `filePath` | string |  | File path for open or save. |
 | `saveChanges` | boolean |  | Save changes when operation='close'. Default: `false`. |
+| `discardChanges` | boolean |  | close: close without saving when the document has unsaved changes (otherwise UNSAVED_CHANGES). Only when the person asked. |
 | `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
 
 ## `ai_manage_artboards`
@@ -533,6 +547,174 @@ Illustrator ExtendScript escape hatch: execute arbitrary .jsx ExtendScript code 
 | `code` | string | yes | ExtendScript (ES3) code to evaluate in Illustrator. |
 | `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
 
+## `ai_extract_tokens`
+
+Design tokens of the open Illustrator file: colours actually used (fills, strokes, text; merged when nearly equal, ranked by area/use, with swatch names), fonts and the type scale, with brand-kit roles guessed (fundo, superficie, texto, destaque; titulo, corpo, rotulo). Output as JSON, CSS custom properties, a Tailwind config or a kit-de-marca.json (the brand kit every recipe reads via kitPath). Check the roles: they are inferred from use.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `artboardIndex` | integer |  | Only this artboard (default the whole document). |
+| `format` | `json` · `css` · `tailwind` · `kit` |  |  Default: `"json"`. |
+| `outputPath` | string |  | Write the result to this file (e.g. tokens.css, kit-de-marca.json). |
+| `maxColors` | integer |  |  Default: `12`. |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ai_style_guide`
+
+Draws a style guide next to the artboard, on its own NON-PRINTING layer ('Guia de estilo (nao imprime)', redrawn on each call): colour chips with hex and swatch name, a sample line per font with its sizes, and the margin as a dashed guide. Colours and fonts come from the file (ai_extract_tokens) unless given.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `artboardIndex` | integer |  |  Default: `0`. |
+| `colors` | object[] |  |  |
+| `fonts` | object[] |  |  |
+| `margins` | number |  | Margin in pt to show as a dashed rectangle inside the artboard. |
+| `labelFont` | string |  | PostScript name for the labels (default the app's). |
+| `layerName` | string |  |  |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ai_check_contrast`
+
+WCAG contrast: for colour pairs you give, or for every text frame of the open file against the filled shape under its centre (else the white artboard). Ratio, AA/AAA (large text = 18 pt+), and the failures first with the nearest passing text colour (darker or lighter). Gradients and images under text are not measured.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `pairs` | object[] |  |  |
+| `level` | `AA` · `AAA` |  |  Default: `"AA"`. |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ai_check_text`
+
+Finds forgotten placeholder text (lorem ipsum, XXX, 'Título aqui', 'seu texto', [brackets], TBD) in every text frame, overset text, and words spelled more than one way (e-mail / email, café / cafe) — before sending a file to print or to the client.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `extraPatterns` | string[] |  | More regular expressions to flag (case-insensitive). |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ai_logo_stress_test`
+
+Stress test of a logo before the logo package: copies the logo (artboard art or the selection) into a sheet at 16, 32 and 64 px high, in its colours, in one colour and inverted on black, and exports it at 1x (look at it at 100 %) and 4x. Details that close up or vanish at 16 px call for a simplified version (favicon, app icon). The source file is not changed.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `artboardIndex` | integer |  |  Default: `0`. |
+| `useSelection` | boolean |  |  |
+| `heights` | number[] |  |  Default: `[16,32,64]`. |
+| `outputPath` | string | yes | PNG path for the 1x sheet ('_4x' is added for the enlarged one). |
+| `closeAfter` | boolean |  |  Default: `true`. |
+| `documentName` | string |  | Target document: the open file's name (e.g. 'Post.psd'), or its full path when two open files share a name. Required when more than one document is open in the app: commands never go to whatever document is in front. |
+
+## `ai_prepress`
+
+Prepress: cropMarks draws crop marks (Registration colour, 0.25 pt, offset from the trim) at every artboard corner on a 'Marcas de corte' layer; overprintBlack sets plain black fills, strokes and text to overprint (the classic trap against white gaps on misregistration; rich black is left alone). Check with View > Overprint Preview.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `operation` | `cropMarks` · `overprintBlack` | yes |  |
+| `artboardIndex` | integer |  |  |
+| `length` | number |  | cropMarks: mark length in pt (default 18). |
+| `offset` | number |  | cropMarks: gap from the trim in pt (default 9; at least the bleed). |
+| `strokeWidth` | number |  |  |
+| `fills` | boolean |  | overprintBlack: also black fills (default true). |
+| `documentName` | string |  |  |
+
+## `ai_symbols`
+
+Symbols: list (with instance counts), place an instance (x, y, scale %), replace every instance (or those of one symbol) with another symbol, create a symbol from the selection, or expand instances back to art.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `operation` | `list` · `place` · `replace` · `create` · `expand` | yes |  |
+| `symbol` | string |  |  |
+| `replacement` | string |  | replace: the symbol to put in. |
+| `name` | string |  | create: the new symbol's name. |
+| `x` | number |  | Left in pt from the active artboard's left edge. |
+| `y` | number |  | Top in pt from the active artboard's top edge (Y down). |
+| `scale` | number |  |  |
+| `documentName` | string |  |  |
+
+## `ai_links`
+
+Placed images: list (file, missing), relink (all, those whose path contains 'from', or only missing ones) to a file ('to') or to the same file name in another folder ('folder'), or embed them.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `operation` | `list` · `relink` · `embed` |  |  Default: `"list"`. |
+| `from` | string |  |  |
+| `to` | string |  |  |
+| `folder` | string |  |  |
+| `all` | boolean |  |  |
+| `missingOnly` | boolean |  |  |
+| `documentName` | string |  |  |
+
+## `ai_import_svg`
+
+Imports an SVG (or other vector file) into the open document as editable paths in a group — not a linked or embedded image — at x/y (top-left, pt) and optional width.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `filePath` | string | yes |  |
+| `x` | number |  | Left in pt from the active artboard's left edge. |
+| `y` | number |  | Top in pt from the active artboard's top edge (Y down). |
+| `width` | number |  |  |
+| `name` | string |  |  |
+| `documentName` | string |  |  |
+
+## `ai_color_ramp`
+
+Tonal ramp (50–900) from a brand colour, added as swatches named '<name> 50' … '<name> 900' (same hue, lightness 96 % → 14 %), with each step's contrast on white and on black so you know which steps carry text.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `color` | string | yes |  |
+| `name` | string |  |  Default: `"Marca"`. |
+| `steps` | integer |  |  Default: `10`. |
+| `addSwatches` | boolean |  |  Default: `true`. |
+| `documentName` | string |  |  |
+
+## `ai_recipe_isometric`
+
+Recipe: puts the selected flat art onto an isometric face (top, left or right) with one exact matrix — the scale/shear/rotate (SSR) method in one step — so icons, labels and patterns sit on the faces of an isometric box. Strokes scale with the art.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `face` | `top` · `left` · `right` | yes |  |
+| `documentName` | string |  |  |
+
+## `ai_recipe_chart`
+
+Recipe: chart from data as plain editable vector (not an Illustrator graph object): bar (vertical), barH (horizontal), line or donut, with value labels, category labels and a 'nice' axis maximum. Colours from the list (or the brand ramp). Placed at x/y (top-left, pt) in a box width × height.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `type` | `bar` · `barH` · `line` · `donut` | yes |  |
+| `data` | object[] | yes |  |
+| `x` | number |  |  Default: `40`. |
+| `y` | number |  | Top in pt (default: 40 pt below the artboard top). |
+| `width` | number |  |  Default: `480`. |
+| `height` | number |  |  Default: `300`. |
+| `colors` | string[] |  |  Default: `["#1D4ED8","#60A5FA","#93C5FD","#F59E0B","#10B981","#EF4444"]`. |
+| `textColor` | string |  |  Default: `"#222222"`. |
+| `font` | string |  | PostScript name. |
+| `fontSize` | number |  |  Default: `10`. |
+| `valueSuffix` | string |  |  Default: `""`. |
+| `decimals` | integer |  |  Default: `0`. |
+| `documentName` | string |  |  |
+
+## `ai_recipe_icon_grid`
+
+Recipe: icon family consistency. 'grid' draws a keyline template on a non-printing layer (default 24 px: 2 px padding, square 20, circle 20, portrait 16x20, landscape 20x16) on each chosen artboard; 'audit' reads the icons on the artboards (or the selection) and reports stroke widths, caps and joins that differ from the family's most common values (corner radii are not readable by script: check them by eye on the grid).
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `operation` | `grid` · `audit` | yes |  |
+| `size` | number |  |  Default: `24`. |
+| `padding` | number |  |  Default: `2`. |
+| `artboards` | integer[] |  |  |
+| `useSelection` | boolean |  |  |
+| `documentName` | string |  |  |
+
 ## `ai_recipe_logo_package`
 
 Recipe: logo delivery package from the OPEN Illustrator document (approved logo on one artboard; an artboard named 'simbolo'/'icone'/'symbol' is used for the square marks). Saves a COPY as <outDir>/fonte/<base>.ai (the original is not changed) and builds artboards: cor, negativa (white), mono-preto (black 100 %), avatar and favicon (mark on a solid brand colour) and a one-page usage sheet (versions on light/dark, clear space, minimum size, colours HEX/CMYK). Exports svg/ and png/ (512, 1024, 2048 px, transparent) per version, web/ (favicon 32, 180, 512 and avatar 1080) and pdf/ (all artboards, vector). Returns a contact sheet of every version on light and dark grounds. Raster images or special objects inside the logo are reported (they cannot be recoloured).
@@ -543,7 +725,7 @@ Recipe: logo delivery package from the OPEN Illustrator document (approved logo 
 | `name` | string |  | Base file name, e.g. 'levatio' (slugged; default: document name). |
 | `artboardIndex` | integer |  | Artboard of the approved full-colour logo. Default: `0`. |
 | `symbolArtboardIndex` | integer |  |  |
-| `kitPath` | string |  |  |
+| `kitPath` | string |  | 00_briefing/kit-de-marca.json, or 'estilo:<id>' for a style family of skills/_shared/estilos.json. |
 | `colors` | object |  |  |
 | `fonts` | object |  |  |
 | `squareBackground` | string |  | '#RRGGBB' behind avatar/favicon (default: kit destaque if dark enough, else fundo). |

@@ -1,6 +1,12 @@
 ---
 name: plan-calendario-social
 description: Planejar o calendário de conteúdo de redes sociais de um mês ou trimestre — pilares, frequência por canal, mix de formatos, datas fixas, lote de produção e templates que alimentam a produção em série. Use quando pedirem "calendário", "planejamento do mês", "linha editorial" ou "pauta de posts".
+entrega: "Calendário de conteúdo do mês ou trimestre com pilares e lote de produção"
+pecas: "calendário social"
+fornecer: "obrigatório: canais e frequência; opcional: datas fixas"
+exemplos: "Faz o calendário de janeiro | Planeja 3 meses de posts"
+vizinhas: "plan-campanha (campanha pontual)"
+depois: "social-post; social-carrossel"
 ---
 
 # plan-calendario-social — pauta que vira produção em lote

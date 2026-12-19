@@ -1,6 +1,12 @@
 ---
 name: foto-recorte-e-composicao
 description: Recortar sujeito ou produto e compô-lo em outro fundo de forma crível no Photoshop — máscara não destrutiva, bordas difíceis (cabelo, vidro), casar luz, cor, perspectiva e grão, sombra de contato e texto atrás do sujeito. Use para montagens, capas, anúncios e fundos trocados.
+entrega: "Sujeito ou produto recortado e composto em outro fundo de forma crível"
+pecas: "composição, arte-chave"
+fornecer: "obrigatório: foto do sujeito e o fundo; opcional: referência de luz"
+exemplos: "Coloca essa pessoa nesse cenário | Tira o fundo e põe na praia"
+vizinhas: "foto-produto (fundo branco de loja); ps_recipe_pop_out (sai da moldura)"
+depois: "qa-revisao-visual"
 ---
 
 # foto-recorte-e-composicao — parece que estava lá

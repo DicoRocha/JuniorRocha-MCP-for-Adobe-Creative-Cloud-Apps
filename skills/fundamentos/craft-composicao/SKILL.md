@@ -1,6 +1,12 @@
 ---
 name: craft-composicao
 description: Fundamentos de composição para qualquer peça (post, anúncio, flyer, slide, quadro de vídeo, página) — ordem das decisões, hierarquia, grade e escala de espaçamento, tipografia e cor essenciais, sinais de amadorismo e portão. Use antes de diagramar qualquer coisa.
+entrega: "Hierarquia, grade e espaçamento decididos antes de compor"
+pecas: "qualquer peça"
+fornecer: "obrigatório: conteúdo e formato"
+exemplos: "Organiza melhor essa arte | Monta a composição do anúncio"
+vizinhas: "craft-tipografia (texto); craft-cor (paleta)"
+depois: "craft-tipografia; qa-revisao-visual"
 ---
 
 # craft-composicao — hierarquia, grade, tipo e cor
@@ -37,6 +43,19 @@ description: Fundamentos de composição para qualquer peça (post, anúncio, fl
 - Rosto/produto "olha" para dentro da peça, na direção do texto.
 - Não cortar topo de cabeça, mãos ou produto.
 - Texto sobre foto: área calma, degradê de proteção (0 → 60% preto) ou faixa sólida.
+
+**Gestalt (como o olho agrupa):**
+
+| Princípio | Na peça |
+|---|---|
+| Proximidade | o que é do mesmo assunto fica perto; o espaço entre grupos é pelo menos o dobro do espaço dentro do grupo |
+| Semelhança | mesma função, mesma aparência (todos os preços com o mesmo estilo) |
+| Alinhamento e continuidade | elementos numa linha invisível comum; o olho segue a linha até o CTA |
+| Figura e fundo | o assunto se separa do fundo por contraste de tom, não só de cor |
+| Fechamento | uma forma incompleta pode ser lida inteira: use com intenção, nunca por corte acidental |
+
+**Von Restorff (efeito de isolamento):** o que foge do padrão é lembrado. Só **um** elemento por peça
+quebra o padrão (cor de destaque, tamanho, rotação); se dois quebram, nenhum se destaca.
 
 ## 5. Tipografia (essencial)
 

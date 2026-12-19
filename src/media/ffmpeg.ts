@@ -23,6 +23,8 @@ function onPath(exe: string): string | null {
   const dirs = (process.env.PATH || "").split(path.delimiter).filter(Boolean);
   // macOS apps started from the Dock get a short PATH: add the usual Homebrew / manual install folders.
   if (process.platform === "darwin") dirs.push("/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin");
+  // winget puts ffmpeg here; an app started before the install does not have it on PATH yet.
+  if (process.platform === "win32" && process.env.LOCALAPPDATA) dirs.push(path.join(process.env.LOCALAPPDATA, "Microsoft", "WinGet", "Links"));
   const names = process.platform === "win32" ? [`${exe}.exe`, exe] : [exe];
   for (const d of dirs) {
     for (const n of names) {
@@ -43,7 +45,21 @@ export function findFfmpeg(): string | null {
   if (fromEnv && fs.existsSync(fromEnv)) return (cachedFfmpeg = fromEnv);
   try {
     const p = require("ffmpeg-static") as string | null;
-    if (p && fs.existsSync(p)) return (cachedFfmpeg = p);
+    if (p && fs.existsSync(p)) {
+      // a zip (the .mcpb) does not keep the execute bit on macOS/Linux
+      if (process.platform !== "win32") {
+        try {
+          fs.accessSync(p, fs.constants.X_OK);
+        } catch {
+          try {
+            fs.chmodSync(p, 0o755);
+          } catch {
+            /* read-only install: PATH lookup below may still find one */
+          }
+        }
+      }
+      return (cachedFfmpeg = p);
+    }
   } catch {
     /* optional dependency not installed */
   }
@@ -55,8 +71,9 @@ export function requireFfmpeg(): string {
   if (!p) {
     throw new MediaToolError(
       "FFMPEG_NOT_FOUND",
-      "ffmpeg was not found. Install it (winget install Gyan.FFmpeg, or npm install in the MCP folder to get the " +
-        "optional ffmpeg-static package) or set JRADB_MCP_FFMPEG to ffmpeg.exe, then restart the MCP server."
+      "ffmpeg was not found. Claude Desktop extension: a .mcpb built by SETUP.bat from 1.18 on carries it. Otherwise " +
+        "install it (Windows: winget install Gyan.FFmpeg; macOS: brew install ffmpeg) or set JRADB_MCP_FFMPEG to the " +
+        "ffmpeg file, then restart the MCP server (and Claude Desktop, so it sees the new PATH)."
     );
   }
   return p;

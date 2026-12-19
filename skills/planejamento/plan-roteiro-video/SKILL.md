@@ -1,6 +1,12 @@
 ---
 name: plan-roteiro-video
 description: Roteador de vídeo — decide o formato (reels, UGC, anúncio, VSL, institucional, depoimento, motion) e a skill de roteiro, e monta a lista de planos, de B-roll, de assets a captar ou gerar e o plano de pós (legenda, trilha, gráficos). Use antes de qualquer vídeo novo.
+entrega: "Formato de vídeo escolhido, skill de roteiro e plano de captação e pós"
+pecas: "qualquer vídeo"
+fornecer: "obrigatório: objetivo do vídeo"
+exemplos: "Que tipo de vídeo faço para esse produto? | Planeja o vídeo de lançamento"
+vizinhas: "roteiro-reels-shorts; roteiro-vsl; roteiro-ugc"
+depois: "roteiro-reels-shorts"
 ---
 
 # plan-roteiro-video — do pedido ao plano de filmagem/edição

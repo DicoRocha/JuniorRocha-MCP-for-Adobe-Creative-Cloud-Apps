@@ -1,6 +1,12 @@
 ---
 name: roteiro-anuncio-video
 description: Escrever roteiros de anúncio em vídeo em versões de 6, 15 e 30 s por ângulo, com 3–5 ganchos intercambiáveis, texto na tela que funciona sem som e lista de planos para gravar, gerar ou montar. Use para Meta, TikTok, YouTube Ads e pré-roll.
+entrega: "Roteiros de 6, 15 e 30 s por ângulo, com ganchos trocáveis e lista de planos"
+pecas: "anúncio em vídeo"
+fornecer: "obrigatório: produto, oferta e público"
+exemplos: "Escreve roteiros de anúncio para o TikTok | Faz 3 ganchos para o vídeo"
+vizinhas: "roteiro-ugc (criador falando); roteiro-reels-shorts (orgânico)"
+depois: "video-anuncio"
 ---
 
 # roteiro-anuncio-video — 6, 15 e 30 s

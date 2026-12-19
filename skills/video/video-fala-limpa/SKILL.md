@@ -1,6 +1,12 @@
 ---
 name: video-fala-limpa
 description: Editar fala gravada no Premiere (entrevista, depoimento, VSL, talking head, podcast, reels de fala) — modo de edição, transcrição, escolha de takes, cortes no silêncio, respiração, pausas, níveis, J/L cut e checklist por emenda. Use sempre que houver voz gravada para cortar.
+entrega: "Fala editada sem pausas, tropeços e respirações, com cortes limpos"
+pecas: "entrevista, talking head, podcast"
+fornecer: "obrigatório: a gravação"
+exemplos: "Tira as pausas do vídeo | Limpa a fala da entrevista"
+vizinhas: "video-vsl (vídeo longo de vendas)"
+depois: "video-legendas-e-som"
 ---
 
 # video-fala-limpa — edição de fala no Premiere

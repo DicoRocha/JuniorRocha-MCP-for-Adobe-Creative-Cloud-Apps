@@ -1,6 +1,12 @@
 ---
 name: app-photoshop
 description: Contrato do Photoshop no MCP — pontes (CEP, UXP, COM), unidades e cores, árvore de decisão das ferramentas ps_*, o que exige script livre, armadilhas conhecidas (texto na linha de base, estilos que se substituem, batchPlay que não lança erro) e receitas testadas (camada de degradê, lista de fontes, duplicar documento). Use ao trabalhar no Photoshop por ferramentas ps_*.
+entrega: "Regras e escolha das ferramentas ps_* para trabalhar no Photoshop sem erro"
+pecas: "contrato do app"
+fornecer: "obrigatório: Photoshop aberto; opcional: PSD ou imagem"
+exemplos: "Abre essa foto e recorta o produto | Monta o post no Photoshop"
+vizinhas: "app-illustrator (vetor); social-post (post pronto)"
+depois: "social-post; foto-fundamentos"
 ---
 
 # app-photoshop — contrato e decisões
@@ -54,6 +60,22 @@ Referência de descritores: `references/batchplay-cheatsheet.md`.
 | Templates da marca | `jradb_templates_build` (posts .psdt com camadas para `ps_batch_variants`, além de .indt/.ait/.mogrt) |
 | Arte-chave → todos os formatos (receita) | `ps_recipe_social_set` (documento novo com pranchetas; fundo/foto cobrem com ponto focal no recorte "Motiv"/"produto"; textos em blocos topo/meio/base dentro da zona segura; auditoria por prancheta; `outputFolder` exporta). Arte pesada: ~20–80 s por formato |
 | Formato de saída para redes sociais | **sempre PNG** (regra do usuário): `ps_recipe_social_set`, `ps_artboards` export e `ps_batch_variants` já usam png por padrão; não passe jpg/webp para peça de rede social |
+| Ordem, mesclar, máscara de corte, travar, encaixar na tela, máscara em degradê, aplicar máscara, auto tom/contraste/cor | `ps_transform_and_manage_layer` operações `arrange` (bringToFront…/`index`), `mergeDown`, `mergeVisible`, `clip`/`unclip`, `lock` (all/position/pixels/transparency/none), `fitToCanvas` (`fit` contain/cover/stretch), `fadeMask` (`fadeTo`, `start` %), `applyMask` (só camada de pixels), `autoTone`/`autoContrast`/`autoColor` |
+| Caixa da seleção atual | `ps_selection_and_masks` `getBounds` |
+| LUT de arquivo (.cube/.3dl) | `ps_adjustment_layer` type `colorLookup` + `lutPath` |
+| Estilo por trecho do texto (palavra colorida, outra fonte) | `ps_edit_text_layer` `ranges` ({text, occurrence} ou start/end; color, font, size, bold, italic, tracking, underline) |
+| Fonte pelo nome de exibição ("Montserrat ExtraBold") | aceito em `ps_create_layer`/`ps_edit_text_layer`; fonte que não existe → erro FONT_NOT_FOUND com parecidas |
+| Instalar fonte (.ttf/.otf/.ttc) | `ps_install_font` (pasta de fontes do usuário, sem admin; confere se o Photoshop listou) |
+| Fechar documento | `ps_close_document` (com alterações não salvas recusa: `save` ou `discardChanges` só com ok da pessoa) |
+| Adesivo recortado (receita) | `ps_recipe_sticker` (borda branca que segue o contorno, cantos arredondados, sombra, inclinação; foto de câmera é reduzida a 2000 px antes, `maxSide`) |
+| Pôster pronto (receita) | `ps_recipe_poster` estilos boldType, popColor, retroPrint, surreal3D, splash, darkPremium, editorial, monoMagazine (texto encaixado na caixa; `kitPath` troca cores e fontes; a3/a4/a5 em 300 ppi; retrato de meio corpo: o corte da foto encosta na borda, some dentro do círculo ou esmaece, nunca flutua; foto de cena é enquadrada pelo assunto) |
+| Produto em cena (receita) | `ps_recipe_product_scene` flatLay, floatingSplash (`splashPath` opcional), windowShadow, premiumHalo |
+| Fotos de marketplace (receita) | `ps_recipe_marketplace_cards` (Mercado Livre, Shopee, Amazon: fundo branco, ocupação conferida; `benefits` = card da 2ª imagem) |
+| Antes e depois (receita) | `ps_recipe_before_after` split (divisor com alça), sideBySide, stacked |
+| Marca d'água ou mockup numa pasta inteira | `ps_recipe_batch_watermark` / `ps_recipe_batch_mockup` (saída sempre em outra pasta; originais e mockup não são salvos; cor `auto` clara ou escura por foto, `logoPathDark` para fundo claro, `maxSide` para web) |
+| Foto 3x4 / passaporte (receita) | `ps_recipe_id_photo` em 2 chamadas: a 1ª devolve a cabeça com linha do topo (vermelha), do queixo (azul) e régua em px; olhe a imagem (barba ou pescoço largo enganam o contorno) e chame de novo com `chinY`/`crownY` lidos na régua, ou `confirmHead: true`. 3x4, 35x45, 5x7, 2x2in; 300 ppi + folha 10x15 |
+| Tirar turistas, empilhar foco ou exposições | `ps_image_stack` median (5+ fotos), mean, focus, exposure |
+| Telas de loja de app (receita) | `ps_recipe_app_screens` (ios69 1320x2868, ios65, ipad13, android; sem transparência) |
 | Vários formatos num PSD (feed, story, quadrado) | `ps_artboards` create (lado a lado, `backgroundColor`) → list → export (um arquivo por prancheta, `{{#}}_{{name}}`, png/jpg/webp, `scale`, `maxKB`) |
 | Saída para web/site | `ps_export_web` (jpg/png/webp, sRGB 8 bits, sem metadados, `maxWidth`, `sizes` com sufixos, `maxKB`); documento com pranchetas → `ps_artboards` export |
 | Ações do usuário | `ps_list_actions` → `ps_play_action` |
@@ -133,6 +155,17 @@ ElementPlacement.INSIDE)`, agrupar tudo numa ação (`selectAllLayers` + `Mk lay
   (Selecionar Assunto como máscara); `ps_recipe_motion_trail` (rastro + desfoque leve no objeto);
   `ps_center_text_in_shape` com `layerNames` (conjunto centrado nos dois eixos); `ps_recipe_price_tag`
   (preço como frase única); `media_download_url` (baixar asset gerado por link).
+- **Foto real não é desenho (18/12/2026, testado com fotos de câmera e gerações de IA):**
+  - Retrato quase sempre vem cortado na cintura. Recortado e solto no meio da peça, o corte fica uma linha reta
+    flutuando: encoste o corte na borda da página, esconda dentro de uma forma ou esmaeça (o layout já faz; não
+    ponha reflexo nem sombra flutuante em pessoa cortada).
+  - Foto de câmera vem em 300 ppi e 24 MP: texto em px sai 4x maior (use pt × 72/ppi) e adesivo/marca d'água
+    saem enormes sem redução.
+  - O contorno não acha o queixo atrás de barba ou com pescoço largo: na 3x4, olhe a imagem de conferência.
+  - Fundo de foto varia de uma para outra: marca d'água em lote com cor `auto` ou logo claro + escuro.
+  - Remover fundo trava o Photoshop com aviso se a imagem não tem assunto claro (gráfico, textura): `cutout: false`.
+  - Teste com foto de verdade antes de dizer que funciona (fotos do Junior em `temp/Junior/01_fotos/tratadas`,
+    gerações em `temp/Divulgacao-MCP/01_imagens_ia`; produto: gerar no Magnific em 1K se faltar).
 
 ## 5. Portão
 

@@ -1,6 +1,12 @@
 ---
 name: motion-legendas-dinamicas
 description: Legendas dinâmicas e textos de impacto para vídeo curto (Reels, TikTok, Shorts) no After Effects — catálogo de estilos de criador, comportamentos de destaque da palavra falada (cor, pílula que corre, preenchimento, pulo, sublinhado), estilos visuais, textos que não são legenda (palavra única, contador, emoji, callout), blocos técnicos de expressão e o JSON de entrada. Use sempre que um vídeo com fala for legendado; o padrão é legenda criativa palavra por palavra, mesmo sem pedido.
+entrega: "Legendas dinâmicas palavra a palavra e textos de impacto para vídeo curto"
+pecas: "reels, TikTok, Shorts"
+fornecer: "obrigatório: o vídeo ou a transcrição; opcional: estilo de criador"
+exemplos: "Coloca legenda estilo TikTok | Destaca a palavra falada em amarelo"
+vizinhas: "video-legendas-e-som (legenda no Premiere); motion-tipografia-cinetica (frase animada)"
+depois: "qa-revisao-video"
 ---
 
 # motion-legendas-dinamicas — a legenda como motion

@@ -1,6 +1,12 @@
 ---
 name: video-ugc
 description: Editar vídeo estilo UGC (criador falando para a câmera do celular) para anúncio e orgânico no Premiere — gancho em 1–2 s, cortes secos, legenda grande palavra a palavra, zoom de ênfase, B-roll do produto em uso, som nativo e várias aberturas para teste. Use para depoimentos, reviews, "3 motivos" e criativos nativos de TikTok/Reels.
+entrega: "Vídeo UGC editado com gancho, cortes secos e legenda grande"
+pecas: "UGC"
+fornecer: "obrigatório: a gravação do criador"
+exemplos: "Edita o UGC para anúncio | Faz as versões de gancho"
+vizinhas: "video-reels (reels em geral)"
+depois: "video-legendas-e-som"
 ---
 
 # video-ugc — parece post, funciona como anúncio

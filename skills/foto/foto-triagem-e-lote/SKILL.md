@@ -1,6 +1,12 @@
 ---
 name: foto-triagem-e-lote
 description: Triagem e tratamento em lote no Lightroom Classic — encontrar as fotos, selecionar (estrela, bandeira, rótulo), separar por grupo de luz, tratar uma foto representativa, sincronizar o look para o grupo, revisar e organizar em coleção. Use para "trate essas fotos", sessões, eventos, ou antes de escolher fotos para uma campanha.
+entrega: "Fotos selecionadas, agrupadas por luz e tratadas em lote com o mesmo look"
+pecas: "lote de fotos, ensaio, evento"
+fornecer: "obrigatório: a pasta ou coleção; opcional: critério de seleção"
+exemplos: "Escolhe as melhores do evento e trata todas | Aplica o mesmo look nas 200 fotos"
+vizinhas: "foto-revelacao (uma foto por vez)"
+depois: "foto-saida"
 ---
 
 # foto-triagem-e-lote — selecionar e sincronizar

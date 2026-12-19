@@ -1,6 +1,12 @@
 ---
 name: plan-espelho-impresso
 description: Planejar um impresso de várias páginas (catálogo, folder, brochura, manual, revista) antes do InDesign — espelho de páginas, módulos, planilha de dados para data merge e especificação da gráfica (formato, sangria, papel, cor, acabamento). Use antes de print-catalogo, print-brochura-folder ou qualquer peça com mais de 2 páginas.
+entrega: "Espelho de páginas, planilha de dados e especificação da gráfica"
+pecas: "impresso de várias páginas"
+fornecer: "obrigatório: conteúdo e formato"
+exemplos: "Planeja o catálogo de 24 páginas | Monta o espelho da revista"
+vizinhas: "print-catalogo (diagramar)"
+depois: "print-catalogo; print-brochura-folder"
 ---
 
 # plan-espelho-impresso — espelho, dados e especificação

@@ -1,6 +1,12 @@
 ---
 name: plan-campanha
 description: Transformar briefing e conceito aprovado num plano de peças — matriz por etapa do funil com canal, formato, mensagem, CTA, app responsável, dependências e ordem de produção — e na estrutura de pastas da campanha. Use para qualquer pedido com várias peças ou vários apps.
+entrega: "Plano de peças por etapa do funil, com app, formato e ordem de produção"
+pecas: "campanha"
+fornecer: "obrigatório: briefing e conceito aprovado"
+exemplos: "Transforma o conceito em lista de peças | Monta a estrutura da campanha"
+vizinhas: "plan-calendario-social (conteúdo recorrente)"
+depois: "pipeline-entre-apps"
 ---
 
 # plan-campanha — matriz de peças e ordem de produção

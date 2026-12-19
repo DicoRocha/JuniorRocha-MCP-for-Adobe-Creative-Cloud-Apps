@@ -1,6 +1,12 @@
 ---
 name: app-lightroom
 description: Contrato do Lightroom Classic no MCP — plugin Lua com long-poll, fotos por id, seleção implícita, tudo não destrutivo, chaves de revelação, o que exige lr_execute_lua (LrTasks.pcall, sem getfenv, tabelas sem metatable) e armadilhas (prévia logo após ajuste, foto do usuário alterada em teste). Use ao trabalhar no Lightroom por ferramentas lr_*.
+entrega: "Regras e escolha das ferramentas lr_* para revelar e organizar no Lightroom Classic"
+pecas: "contrato do app"
+fornecer: "obrigatório: Lightroom Classic aberto com o plugin; opcional: coleção ou fotos"
+exemplos: "Revela essas fotos no Lightroom | Aplica o mesmo look no lote"
+vizinhas: "foto-revelacao (ciclo de revelação)"
+depois: "foto-fundamentos; foto-revelacao"
 ---
 
 # app-lightroom — contrato e decisões

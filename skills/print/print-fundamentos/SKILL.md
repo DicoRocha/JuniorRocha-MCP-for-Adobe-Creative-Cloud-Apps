@@ -1,6 +1,12 @@
 ---
 name: print-fundamentos
 description: Base de toda peça impressa no InDesign (flyer, cartaz, folder, brochura, catálogo, manual, papelaria) — documento com sangria e margens, grade, estilos de parágrafo, cores CMYK, imagens vinculadas a 300 ppi, preflight, PDF/X e pacote. Use antes de qualquer receita de impresso.
+entrega: "Documento de impresso com sangria, grade, estilos, CMYK e preflight"
+pecas: "qualquer impresso"
+fornecer: "obrigatório: formato e conteúdo"
+exemplos: "Prepara o arquivo para a gráfica | Configura o documento com sangria"
+vizinhas: "app-indesign (ferramentas)"
+depois: "qa-preflight-entrega"
 ---
 
 # print-fundamentos — impresso no InDesign

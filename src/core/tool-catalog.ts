@@ -5,6 +5,8 @@ import { rewritePsdInputs } from "./prefer-psd.js";
 import { checkSkillGate, skillGateNotice } from "./skill-gate.js";
 import { formatErrorResponse } from "./image-helper.js";
 import { documentNameSchema, runWithDocument, wantsDocumentParam } from "./doc-target.js";
+import { isToolAllowedByAi } from "./ai-policy.js";
+import { annotationsFor } from "./tool-annotations.js";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type CatalogToolHandler = (args: any, extra?: any) => Promise<unknown> | unknown;
@@ -41,8 +43,12 @@ export class ToolCatalog {
           return (...args: unknown[]) => {
             // Skills first: the gate wraps the handler itself, so the direct call, jradb_code and jradb_batch all pass it.
             const gatedName = String(args[0]);
+            // AI features setting (core/ai-policy.ts): a tool it forbids is not registered at all, not even for jradb_code.
+            if (!isToolAllowedByAi(gatedName)) return undefined;
             // Target document: every Photoshop/Illustrator/InDesign tool takes documentName (core/doc-target.ts).
             if (wantsDocumentParam(gatedName)) addDocumentParam(args);
+            // MCP annotations (core/tool-annotations.ts): read-only tools can run without asking, destructive ones ask.
+            addAnnotations(args, gatedName);
             const original = args[args.length - 1];
             if (typeof original === "function") args[args.length - 1] = gateHandler(gatedName, original as CatalogToolHandler);
             catalog.record(args);
@@ -143,6 +149,15 @@ function addDocumentParam(args: unknown[]): void {
   }
   // no shape: name, [description], handler -> name, [description], { documentName }, handler
   args.splice(args.length - 1, 0, { documentName: documentNameSchema() });
+}
+
+/** Inserts the tool's annotations between its shape and its handler (tool(name, description, shape, annotations, cb)). */
+function addAnnotations(args: unknown[], name: string): void {
+  const annotations = annotationsFor(name);
+  if (!annotations || typeof args[args.length - 1] !== "function") return;
+  const hasShape = args.slice(1, -1).some((a) => a && typeof a === "object" && !Array.isArray(a));
+  if (!hasShape) args.splice(args.length - 1, 0, {});
+  args.splice(args.length - 1, 0, { ...annotations });
 }
 
 export function editDistance(a: string, b: string): number {

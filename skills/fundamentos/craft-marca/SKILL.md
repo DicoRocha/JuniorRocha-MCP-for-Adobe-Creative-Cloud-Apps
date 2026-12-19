@@ -1,6 +1,12 @@
 ---
 name: craft-marca
 description: Aplicar a marca do cliente nas peças — versão certa do logo para cada fundo, área de respiro, tamanho mínimo, posição fixa na série, selo e assinatura, consistência entre formatos e apps. Use ao colocar logo ou selo em qualquer peça, ou ao revisar se uma série parece da mesma marca.
+entrega: "Logo e selo aplicados na versão, tamanho e posição certos"
+pecas: "qualquer peça com marca"
+fornecer: "obrigatório: logo e regras da marca"
+exemplos: "Coloca o logo no post | Qual versão do logo uso nesse fundo?"
+vizinhas: "plan-brand-kit (montar o kit)"
+depois: "qa-revisao-visual"
 ---
 
 # craft-marca — logo, respiro e consistência de série

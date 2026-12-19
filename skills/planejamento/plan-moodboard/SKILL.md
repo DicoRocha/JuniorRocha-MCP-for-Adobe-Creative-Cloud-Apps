@@ -1,6 +1,12 @@
 ---
 name: plan-moodboard
 description: Montar uma prancha de estilo (moodboard) no Illustrator ou InDesign a partir de referências — imagens, paleta, tipos, texturas e palavras-chave — para alinhar a direção visual antes de produzir. Use quando pedirem "moodboard", "referências", "prancha de estilo" ou ao abrir uma campanha nova.
+entrega: "Prancha de estilo com imagens, paleta, tipos e palavras-chave"
+pecas: "moodboard"
+fornecer: "obrigatório: referências; opcional: briefing"
+exemplos: "Monta um moodboard para o cliente | Organiza essas referências numa prancha"
+vizinhas: "plan-conceito-criativo (ideia); craft-desconstrucao-referencia (refazer uma referência)"
+depois: "plan-conceito-criativo"
 ---
 
 # plan-moodboard — alinhar o olhar antes do primeiro layout

@@ -51,5 +51,5 @@ export function watchRender(
   label?: string,
   opts?: { stableMs?: number; timeoutMs?: number; intervalMs?: number; startTimeoutMs?: number }
 ): Job<RenderWatchResult> {
-  return startJob("render", () => waitForRender(outputPath, opts), label ?? outputPath).job;
+  return startJob("render", () => waitForRender(outputPath, opts), label ?? outputPath, { outputPath }).job;
 }

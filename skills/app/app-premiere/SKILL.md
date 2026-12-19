@@ -1,6 +1,12 @@
 ---
 name: app-premiere
 description: Contrato do Premiere no MCP — painel CEP obrigatório, segundos nas ferramentas e ticks no script, índices a partir de 0, nomes de efeito na língua do app, projeto novo ativo, Dynamic Link do After Effects, efeitos e transições tipados, exportação pelo Media Encoder e armadilhas (efeito com nome repetido, lacunas de um quadro, travar junto com o AE). Use ao trabalhar no Premiere por ferramentas pr_*.
+entrega: "Regras e escolha das ferramentas pr_* para editar no Premiere sem erro"
+pecas: "contrato do app"
+fornecer: "obrigatório: Premiere aberto com o painel; opcional: projeto .prproj"
+exemplos: "Monta a sequência com esses clipes | Coloca a legenda no vídeo"
+vizinhas: "app-after-effects (animação); video-fundamentos (ofício de edição)"
+depois: "video-fundamentos"
 ---
 
 # app-premiere — contrato e decisões

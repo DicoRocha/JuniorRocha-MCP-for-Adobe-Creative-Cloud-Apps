@@ -1,6 +1,12 @@
 ---
 name: foto-revelacao
 description: Revelar uma foto no Lightroom Classic em ciclo fechado de 6 passos (técnico, tonal, cor, presença, look, detalhe), um bloco por vez, com prévia antes/depois e limites numéricos por controle — inclusive looks pedidos ("mais cinematográfico", "claro e limpo", "quente"). Use para tratar a foto-mãe de um grupo ou qualquer foto isolada.
+entrega: "Foto revelada em 6 passos no Lightroom com prévia antes e depois"
+pecas: "revelação, look"
+fornecer: "obrigatório: a foto no Lightroom; opcional: look de referência"
+exemplos: "Deixa essa foto mais cinematográfica | Revela a foto com cor quente"
+vizinhas: "foto-triagem-e-lote (muitas fotos); foto-zonas (tons com números)"
+depois: "foto-saida"
 ---
 
 # foto-revelacao — ciclo fechado
@@ -77,6 +83,11 @@ Os três looks já prontos nos três apps, com intensidade: `lr_apply_look { loo
 `ps_recipe_look { look }` (Photoshop: camadas de ajuste num grupo, opacidade = intensidade) e
 `pr_color { look }` (Premiere; o tom sépia e a vinheta ficam com o Color Mode). Nomes: `esportivo-dramatico`,
 `pb-papel-antigo`, `pb-vintage`.
+
+**Look da família de estilo:** `lr_apply_look { estilo }` aplica o look de uma das 20 famílias de
+`skills/_shared/estilos.json` (o mesmo `id` do kit `estilo:<id>`), para a foto combinar com o cartaz e o vídeo
+da mesma família. Quente e frio vão pela gradação de cor global, nunca pelo balanço de branco (que é correção).
+Intensidade padrão 1; baixe para 0,6 em pele.
 
 ## 4. Pele e ética
 

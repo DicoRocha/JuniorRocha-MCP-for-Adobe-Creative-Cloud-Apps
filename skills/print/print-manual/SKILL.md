@@ -1,6 +1,12 @@
 ---
 name: print-manual
 description: Diagramar manual, guia, apostila, regulamento ou livreto de muitas páginas no InDesign — páginas-mestre com numeração automática, estilos de títulos e corpo, sumário gerado, avisos destacados, referências cruzadas, seções e PDF para impressão e para tela. Use para "manual do paciente", "guia do colaborador", "apostila", "livro" ou "regulamento".
+entrega: "Manual ou apostila com páginas-mestre, sumário e PDF"
+pecas: "manual, guia, apostila"
+fornecer: "obrigatório: o texto"
+exemplos: "Diagrama o manual do colaborador | Monta a apostila com sumário"
+vizinhas: "print-apresentacao (slides)"
+depois: "qa-preflight-entrega"
 ---
 
 # print-manual — texto longo que se acha e se lê

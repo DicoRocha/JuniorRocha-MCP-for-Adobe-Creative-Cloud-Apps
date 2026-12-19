@@ -1,4 +1,5 @@
 import { withTrail } from "../../core/recipe-trail.js";
+import { installFontForUser, pickFont, type FontEntry, type InstallResult } from "../../core/fonts.js";
 import { documentNameSchema } from "../../core/doc-target.js";
 import * as os from "node:os";
 import * as fs from "node:fs";
@@ -60,6 +61,7 @@ const ColorSchema = z
 /** Tools that act on a document: documentName (required when several are open) reaches every command they send. */
 export const PS_DOCUMENT_TOOLS = new Set([
   "ps_save_document",
+  "ps_close_document",
   "ps_modify_canvas",
   "ps_get_canvas_snapshot",
   "ps_get_layer_tree",
@@ -104,6 +106,39 @@ export async function organizePsDocument(
   );
   return { documentName: d.documentName, applied: true, groups, skipped: plan.skipped, ...((res.data || {}) as object) };
 }
+
+/**
+ * Accepts a PostScript name ("Georgia-Bold") or a display name ("Georgia Bold", "Arial Black", "Georgia"):
+ * anything that is not an exact PostScript name is looked up in Photoshop's font list.
+ */
+export async function resolvePsFont(router: BridgeRouter, font: string | undefined): Promise<string | undefined> {
+  if (!font) return font;
+  const words = font.split(/[\s_-]+/).filter(Boolean);
+  const res = await router.dispatch("photoshop", "ps.fonts.list", { search: words[0], limit: 2000 });
+  const fonts = (((res.data || {}) as { fonts?: FontEntry[] }).fonts ?? []) as FontEntry[];
+  const hit = pickFont(font, fonts);
+  if (hit) return hit.postScriptName;
+  const close = fonts.slice(0, 8).map((f) => `${f.postScriptName} (${f.family} ${f.style})`);
+  throw Object.assign(
+    new Error(`Font '${font}' is not installed.${close.length ? ` Similar: ${close.join(", ")}.` : ""} Install the font file with ps_install_font, or pick one with ps_list_fonts.`),
+    { code: "FONT_NOT_FOUND" }
+  );
+}
+
+const PS_LAYER_EXTRA_OPS = new Set([
+  "arrange",
+  "mergeDown",
+  "mergeVisible",
+  "clip",
+  "unclip",
+  "lock",
+  "fitToCanvas",
+  "fadeMask",
+  "applyMask",
+  "autoTone",
+  "autoContrast",
+  "autoColor"
+]);
 
 export function registerPhotoshopTools(realServer: McpServer, router: BridgeRouter): void {
   // Every tool that works on a document takes documentName (core/doc-target.ts): the person may be working in
@@ -183,6 +218,55 @@ export function registerPhotoshopTools(realServer: McpServer, router: BridgeRout
       try {
         const res = await router.dispatch("photoshop", "ps.doc.save", params);
         return formatSuccessResponse(res.data);
+      } catch (err) {
+        return formatErrorResponse(err);
+      }
+    }
+  );
+
+  server.tool(
+    "ps_close_document",
+    "Close a Photoshop document. A document with unsaved changes is refused (UNSAVED_CHANGES) unless save: true (saves in " +
+      "place; a never-saved document needs ps_save_document with filePath first) or discardChanges: true, which the person " +
+      "must have asked for: never throw their work away on your own.",
+    {
+      save: z.boolean().optional().describe("Save in place before closing."),
+      discardChanges: z.boolean().optional().describe("Close without saving; only when the person asked for it.")
+    },
+    async (params) => {
+      try {
+        const res = await router.dispatch("photoshop", "ps.doc.close", params);
+        return formatSuccessResponse(res.data);
+      } catch (err) {
+        return formatErrorResponse(err);
+      }
+    }
+  );
+
+  server.tool(
+    "ps_install_font",
+    "Install font files (.ttf, .otf, .ttc) for the current user, without admin rights: Windows copies them to the " +
+      "per-user Fonts folder and registers them; macOS copies them to ~/Library/Fonts. Returns the family, style and " +
+      "PostScript name read from each file and whether Photoshop already lists it (a running app may need a restart).",
+    {
+      fontPaths: z.array(z.string()).min(1).max(50).describe("Absolute paths of the font files.")
+    },
+    async (params) => {
+      try {
+        const installed: InstallResult[] = (params.fontPaths as string[]).map((f) => installFontForUser(f));
+        let visible: Record<string, boolean> | undefined;
+        try {
+          const res = await router.dispatch("photoshop", "ps.fonts.list", { limit: 5000 });
+          const all = new Set((((res.data || {}) as { fonts?: FontEntry[] }).fonts ?? []).map((f) => f.postScriptName));
+          visible = Object.fromEntries(installed.map((i) => [i.names.postScriptName ?? i.file, !!i.names.postScriptName && all.has(i.names.postScriptName)]));
+        } catch {
+          visible = undefined;
+        }
+        return formatSuccessResponse({
+          installed,
+          visibleInPhotoshop: visible ?? "Photoshop not reachable: open it to check",
+          next: visible && Object.values(visible).some((v) => !v) ? "Restart Photoshop so it lists the new fonts, then use the PostScript names above." : undefined
+        });
       } catch (err) {
         return formatErrorResponse(err);
       }
@@ -504,7 +588,7 @@ export function registerPhotoshopTools(realServer: McpServer, router: BridgeRout
       name: z.string().optional().describe("Layer name."),
       text: z.string().optional().describe("Text content when layerType='text'."),
       fontSize: z.number().positive().optional().default(48).describe("Font size in pt."),
-      font: z.string().optional().describe("PostScript font name (e.g. 'ArialMT')."),
+      font: z.string().optional().describe("Font: PostScript name ('ArialMT') or display name ('Arial Bold', 'Georgia')."),
       position: z.array(z.number()).length(2).optional().describe("[x, y] coordinates in pixels."),
       artboard: z.string().optional().describe("Text layers in a document with artboards: name of the artboard that receives the layer (default: the artboard that contains 'position', else the first)."),
       color: ColorSchema.optional(),
@@ -513,6 +597,7 @@ export function registerPhotoshopTools(realServer: McpServer, router: BridgeRout
     },
     async (params) => {
       try {
+        if (params.layerType === "text" && params.font) params.font = await resolvePsFont(router, params.font);
         const res = await router.dispatch("photoshop", "ps.layer.create", params, {
           undoGroup: `MCP: Create ${params.layerType} Layer`
         });
@@ -525,7 +610,9 @@ export function registerPhotoshopTools(realServer: McpServer, router: BridgeRout
 
   server.tool(
     "ps_edit_text_layer",
-    "Modify text contents, font, size, color, tracking, leading, or alignment on an existing text layer in Photoshop.",
+    "Modify text contents, font, size, color, tracking, leading, or alignment on an existing text layer in Photoshop. " +
+      "`ranges` styles parts of the same layer (one word in the accent colour, a bolder name, a smaller unit): each part " +
+      "is `text` (+ `occurrence`) or `start`/`end` character offsets, with color, font, size (pt), bold, italic, tracking or underline.",
     {
       layerId: z.number().int().optional().describe("Target layer ID."),
       layerName: z.string().optional().describe("Target layer name."),
@@ -535,14 +622,43 @@ export function registerPhotoshopTools(realServer: McpServer, router: BridgeRout
       color: ColorSchema.optional(),
       tracking: z.number().optional(),
       leading: z.number().optional(),
-      alignment: z.enum(["left", "center", "right", "justify"]).optional()
+      alignment: z.enum(["left", "center", "right", "justify"]).optional(),
+      ranges: z
+        .array(
+          z.object({
+            text: z.string().optional().describe("The words to style (first occurrence unless `occurrence`)."),
+            occurrence: z.number().int().min(1).optional(),
+            start: z.number().int().min(0).optional().describe("Character offset (0 = first character); use with end."),
+            end: z.number().int().min(1).optional(),
+            color: ColorSchema.optional(),
+            font: z.string().optional().describe("PostScript or display name."),
+            size: z.number().positive().optional().describe("pt"),
+            bold: z.boolean().optional().describe("Faux bold."),
+            italic: z.boolean().optional().describe("Faux italic."),
+            tracking: z.number().optional(),
+            underline: z.boolean().optional()
+          })
+        )
+        .optional()
+        .describe("Style parts of the text; parts must not overlap. Applied after the other changes.")
     },
     async (params) => {
       try {
-        const res = await router.dispatch("photoshop", "ps.layer.editText", params, {
-          undoGroup: "MCP: Edit Text Layer"
-        });
-        return formatSuccessResponse(res.data);
+        const { ranges, ...edit } = params;
+        if (edit.font) edit.font = await resolvePsFont(router, edit.font);
+        const hasEdit = ["text", "fontSize", "font", "color", "tracking", "leading", "alignment"].some((k) => (edit as Record<string, unknown>)[k] !== undefined);
+        let data: Record<string, unknown> = {};
+        if (hasEdit || !ranges?.length) {
+          const res = await router.dispatch("photoshop", "ps.layer.editText", edit, { undoGroup: "MCP: Edit Text Layer" });
+          data = (res.data || {}) as Record<string, unknown>;
+        }
+        if (ranges?.length) {
+          for (const r of ranges) if (r.font) r.font = await resolvePsFont(router, r.font);
+          const target = typeof data.id === "number" ? { layerId: data.id } : { layerId: edit.layerId, layerName: edit.layerName };
+          const res = await router.dispatch("photoshop", "ps.text.ranges", { ...target, ranges }, { undoGroup: "MCP: Text ranges" });
+          data = { ...data, ...((res.data || {}) as object) };
+        }
+        return formatSuccessResponse(data);
       } catch (err) {
         return formatErrorResponse(err);
       }
@@ -551,7 +667,11 @@ export function registerPhotoshopTools(realServer: McpServer, router: BridgeRout
 
   server.tool(
     "ps_transform_and_manage_layer",
-    "Transform (translate, scale, rotate, flip) or manage (rename, duplicate, delete, convert to Smart Object, rasterize, set opacity/blendMode/visibility) a layer in Photoshop. Targets layerId/layerName, or the active layer when neither is given; a named layer that does not exist is an error. Reordering and merging are not built in: use ps_batch_play.",
+    "Transform (translate, scale, rotate, flip) or manage (rename, duplicate, delete, convert to Smart Object, rasterize, set opacity/blendMode/visibility) a layer in Photoshop. " +
+      "Also: arrange (bringToFront, bringForward, sendBackward, sendToBack, or index 0 = top of its group), mergeDown, mergeVisible, " +
+      "clip / unclip (clipping mask onto the layer below), lock (all, position, pixels, transparency, none), fitToCanvas (contain, cover, stretch; centred), " +
+      "fadeMask (layer mask fading to transparent toward fadeTo, from start % of the layer), applyMask (bake the mask into a pixel layer), " +
+      "autoTone, autoContrast, autoColor (pixel layers). Targets layerId/layerName, or the active layer when neither is given; a named layer that does not exist is an error.",
     {
       operation: z
         .enum([
@@ -564,7 +684,19 @@ export function registerPhotoshopTools(realServer: McpServer, router: BridgeRout
           "duplicate",
           "delete",
           "convertToSmartObject",
-          "rasterize"
+          "rasterize",
+          "arrange",
+          "mergeDown",
+          "mergeVisible",
+          "clip",
+          "unclip",
+          "lock",
+          "fitToCanvas",
+          "fadeMask",
+          "applyMask",
+          "autoTone",
+          "autoContrast",
+          "autoColor"
         ])
         .default("updateProperties"),
       layerId: z.number().int().optional(),
@@ -577,10 +709,20 @@ export function registerPhotoshopTools(realServer: McpServer, router: BridgeRout
       deltaY: z.number().optional(),
       scaleX: z.number().optional().describe("Horizontal scale percentage (e.g. 150 for 150%)."),
       scaleY: z.number().optional().describe("Vertical scale percentage."),
-      angle: z.number().optional().describe("Rotation angle in degrees.")
+      angle: z.number().optional().describe("Rotation angle in degrees."),
+      arrange: z.enum(["bringToFront", "bringForward", "sendBackward", "sendToBack"]).optional(),
+      index: z.number().int().min(0).optional().describe("arrange: exact position in its group, 0 = top."),
+      lock: z.enum(["all", "position", "pixels", "transparency", "none"]).optional(),
+      fit: z.enum(["contain", "cover", "stretch"]).optional().describe("fitToCanvas (default contain)."),
+      fadeTo: z.enum(["bottom", "top", "left", "right"]).optional().describe("fadeMask: side that becomes transparent (default bottom)."),
+      start: z.number().min(0).max(99).optional().describe("fadeMask: where the fade starts, % of the layer from the opposite side (default 50).")
     },
     async (params) => {
       try {
+        if (PS_LAYER_EXTRA_OPS.has(params.operation)) {
+          const resX = await router.dispatch("photoshop", "ps.layer.extra", params, { undoGroup: `MCP: Layer ${params.operation}` });
+          return formatSuccessResponse(resX.data);
+        }
         const res = await router.dispatch("photoshop", "ps.layer.manage", params, {
           undoGroup: `MCP: Layer ${params.operation}`
         });
@@ -593,7 +735,7 @@ export function registerPhotoshopTools(realServer: McpServer, router: BridgeRout
 
   server.tool(
     "ps_selection_and_masks",
-    "Create or modify pixel selections (rectangle, ellipse, polygon, selectAll, selectSubject, selectSky, invert, clear), remove the background, or add/delete a layer mask from the current selection. maskFromBackground: subject + ground that runs off the edges (robot on a rock, person on a sofa) on a plain generated background, where Select Subject keeps only the person: magic wand on the background at `points` (tolerance, default 42), invert, layer mask. 'feather' applies to rectangle, ellipse and polygon. Refine the current selection with expand, contract, smooth, feather, border (amount in px), grow, similar (tolerance) or colorRange (highlights, midtones, shadows, a colour family, skin tones); keep it with saveSelection and bring it back with loadSelection.",
+    "Create or modify pixel selections (rectangle, ellipse, polygon, selectAll, selectSubject, selectSky, invert, clear), remove the background, or add/delete a layer mask from the current selection. getBounds reads the current selection's box (hasSelection false when there is none). maskFromBackground: subject + ground that runs off the edges (robot on a rock, person on a sofa) on a plain generated background, where Select Subject keeps only the person: magic wand on the background at `points` (tolerance, default 42), invert, layer mask. 'feather' applies to rectangle, ellipse and polygon. Refine the current selection with expand, contract, smooth, feather, border (amount in px), grow, similar (tolerance) or colorRange (highlights, midtones, shadows, a colour family, skin tones); keep it with saveSelection and bring it back with loadSelection.",
     {
       operation: z.enum([
         "rectangle",
@@ -617,7 +759,8 @@ export function registerPhotoshopTools(realServer: McpServer, router: BridgeRout
         "colorRange",
         "saveSelection",
         "loadSelection",
-        "maskFromBackground"
+        "maskFromBackground",
+        "getBounds"
       ]),
       amount: z.number().positive().optional().describe("expand / contract / smooth / feather / border: pixels."),
       tolerance: z.number().min(0).max(255).optional().describe("grow / similar: tolerance (default 32)."),
@@ -646,6 +789,10 @@ export function registerPhotoshopTools(realServer: McpServer, router: BridgeRout
     },
     async (params) => {
       try {
+        if (params.operation === "getBounds") {
+          const resB = await router.dispatch("photoshop", "ps.selection.bounds", {});
+          return formatSuccessResponse(resB.data);
+        }
         const res = await router.dispatch("photoshop", "ps.selection.operate", params, {
           undoGroup: `MCP: Selection ${params.operation}`,
           timeoutMs: 45000
@@ -726,7 +873,7 @@ export function registerPhotoshopTools(realServer: McpServer, router: BridgeRout
 
   server.tool(
     "ps_adjustment_layer",
-    "Create any non-destructive adjustment layer: " +
+    "Create any non-destructive adjustment layer (colorLookup + lutPath loads a .cube/.3dl LUT file): " +
       Object.keys(ADJUSTMENT_TYPES).join(", ") +
       ". Optional `settings` are actionJSON fields merged into the adjustment (record the exact fields with Alchemist or " +
       "Plugins > Development > Record Action Commands). Can clip to the layer below. Returns the new layer's id and name.",
@@ -738,10 +885,21 @@ export function registerPhotoshopTools(realServer: McpServer, router: BridgeRout
       name: z.string().optional(),
       clipToBelow: z.boolean().optional().default(false).describe("Clip to the layer below (affects only that layer)."),
       opacity: z.number().min(0).max(100).optional(),
-      blendMode: z.string().optional().describe("actionJSON blend mode, e.g. normal, multiply, screen, overlay, softLight, luminosity.")
+      blendMode: z.string().optional().describe("actionJSON blend mode, e.g. normal, multiply, screen, overlay, softLight, luminosity."),
+      lutPath: z.string().optional().describe("colorLookup: a LUT file (.cube, .3dl, .look, .csp) to load into the Color Lookup layer.")
     },
     async (params) => {
       try {
+        if (params.lutPath) {
+          if (params.type !== "colorLookup") throw Object.assign(new Error("lutPath goes with type: 'colorLookup'."), { code: "INVALID_PARAMS" });
+          const resL = await router.dispatch(
+            "photoshop",
+            "ps.layer.lut",
+            { lutPath: params.lutPath, name: params.name, opacity: params.opacity, clipToBelow: params.clipToBelow, layerId: params.layerId, layerName: params.layerName },
+            { undoGroup: "MCP: LUT" }
+          );
+          return formatSuccessResponse(resL.data);
+        }
         const descriptors = buildAdjustmentLayer(params);
         return formatSuccessResponse(await runPsDescriptors(router, descriptors, `MCP: ${params.type}`));
       } catch (err) {

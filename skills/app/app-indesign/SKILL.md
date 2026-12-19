@@ -1,6 +1,12 @@
 ---
 name: app-indesign
 description: Contrato do InDesign no MCP — unidades por chamada (mm), tipo sempre em pt, coordenadas a partir do topo da página, estilos antes do texto, vínculos, efeitos (esmaecimento direcional, degradê, sombra), tabelas, preflight e PDF com sangria e marcas. Use ao diagramar impressos, pranchas e apresentações no InDesign por ferramentas id_*.
+entrega: "Regras e escolha das ferramentas id_* para diagramar no InDesign sem erro"
+pecas: "contrato do app"
+fornecer: "obrigatório: InDesign aberto; opcional: documento .indd"
+exemplos: "Diagrama esse texto no InDesign | Exporta o PDF para a gráfica"
+vizinhas: "print-fundamentos (ofício de impresso)"
+depois: "print-fundamentos"
 ---
 
 # app-indesign — contrato e decisões
@@ -42,6 +48,7 @@ Ofício: `print-fundamentos`, `print-flyer-cartaz`.
 | Camadas | `id_manage_layers` |
 | Ver | `id_get_page_preview` |
 | Conferir | `id_preflight` (minPpi) |
+| Ler um modelo pronto (revista, relatório) e repetir o estilo | `id_analyze_reference` (grade, tipografia usada, cores por uso, ritmo dos espelhos, prévias JPG, kit, `importInto` estilos) |
 | Flyer/cartaz inteiro (receita) | `id_recipe_flyer` (kit de marca → amostras, estilos, imagem, CTA, rodapé; auditoria e prévia) |
 | Catálogo/tabela de preços da planilha (receita) | `id_recipe_catalog` (grade de cartões, preço formatado, páginas automáticas) |
 | Manual, guia, apostila (receita) | `id_recipe_manual_skeleton` (capa, sumário automático, aberturas de capítulo, texto encadeado, mestres com número de página; ver `print-manual`) |
@@ -112,3 +119,14 @@ Ternário encadeado só com parênteses (`a ? x : (b ? y : z)`): sem eles o Exte
 - **Mesclagem de dados** com vários registros por página para catálogo, crachá, lista de preços.
 - **Variáveis de texto** para cabeçalho corrente e data; **amostras globais** (Illustrator) para trocar
   uma cor no documento inteiro.
+
+## Medido ao vivo em 19/12/2026 (InDesign 2027, dois modelos do Adobe Stock)
+
+- `page.allPageItems` **não** vem na ordem de empilhamento quando há várias camadas (os itens da camada de baixo
+  vieram primeiro); `spread.allPageItems` vem da frente para trás. A ordem certa: camada (de cima para baixo) e,
+  dentro dela, a ordem do spread. O preflight já usa isso.
+- Grupo atrás de um texto responde "múltiplos valores" no `fillColor`: olhe os itens de dentro.
+- `everyItem()` nos parágrafos devolve uma lista por parágrafo (um valor por trecho) e, com um parágrafo só,
+  um valor solto. Tamanhos vêm na unidade do script (mm): converta para pt.
+- Exportar JPG com `pageString` pelo nome da página falha em silêncio quando as seções repetem a numeração:
+  use o número absoluto `"+n"`.

@@ -1,6 +1,12 @@
 ---
 name: pipeline-entre-apps
 description: Como passar trabalho entre Lightroom, Photoshop, Illustrator, After Effects, Premiere e InDesign numa campanha — ordem dos apps, formato de cada passagem, vínculo em vez de cópia (PSD/AI no InDesign, Dynamic Link AE→PR), o que atualizar quando algo muda e as armadilhas observadas nos testes de 12 e 13/11/2026. Use em qualquer trabalho que envolva mais de um app.
+entrega: "Ordem dos apps e formato de cada passagem numa campanha com vários apps"
+pecas: "fluxo entre apps"
+fornecer: "obrigatório: as peças da campanha; opcional: kit de marca"
+exemplos: "Leva essa arte do Photoshop para o After | Monta a campanha inteira, foto ao vídeo"
+vizinhas: "app-code-mode (automatizar os passos); plan-campanha (plano de peças)"
+depois: "qa-preflight-entrega"
 ---
 
 # pipeline-entre-apps — o que passa, em que formato

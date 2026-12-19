@@ -1,6 +1,12 @@
 ---
 name: vetor-pacote-de-marca
 description: Exportar logo, selo ou ícones em todas as versões e formatos de entrega — SVG, PNG transparente em vários tamanhos, PDF vetorial, versões cor/negativa/mono, favicon e avatar — com nomes padronizados e uma folha de uso. Use ao entregar identidade, selo de campanha ou família de ícones.
+entrega: "Logo em todas as versões e formatos, com nomes padrão e folha de uso"
+pecas: "pacote de marca"
+fornecer: "obrigatório: logo vetorial aprovado"
+exemplos: "Exporta o logo em todos os formatos | Gera favicon e avatar"
+vizinhas: "plan-brand-kit (kit para os apps)"
+depois: "qa-preflight-entrega"
 ---
 
 # vetor-pacote-de-marca — tudo o que o cliente vai pedir depois

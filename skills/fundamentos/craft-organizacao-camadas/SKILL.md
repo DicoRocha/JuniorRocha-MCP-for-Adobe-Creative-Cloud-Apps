@@ -1,6 +1,12 @@
 ---
 name: craft-organizacao-camadas
 description: Organização de arquivos editáveis por sentido — o que vira grupo e o que fica solto no Photoshop, Illustrator e InDesign (ícone + texto, texto sobre shape, listas, cards), nomes de camadas e pastas, e o equivalente no After Effects (pré-comp, nulo pai, rótulos) e no Premiere (bins e trilhas). Use em toda peça que cria ou muda camadas, antes de entregar.
+entrega: "Arquivo editável organizado em grupos e nomes por sentido"
+pecas: "PSD, AI, INDD, AEP"
+fornecer: "obrigatório: o arquivo aberto"
+exemplos: "Organiza as camadas desse PSD | Nomeia e agrupa o arquivo para entregar"
+vizinhas: "qa-preflight-entrega (entrega final)"
+depois: "qa-preflight-entrega"
 ---
 
 # craft-organizacao-camadas — tudo em pastas, por sentido

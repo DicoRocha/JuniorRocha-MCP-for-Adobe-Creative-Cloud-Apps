@@ -1,6 +1,12 @@
 ---
 name: qa-anti-generico
 description: Revisar texto e visual contra as marcas de trabalho genérico ou "com cara de IA/template" — frases vazias, clichês de copy, simetria e gradientes padrão, ícones e fotos de banco óbvias, tudo centralizado, ornamento sem função — e reescrever ou recompor até a peça ter um ponto de vista. Use antes de mostrar qualquer proposta criativa ao cliente.
+entrega: "Lista do que deixa a peça com cara de IA ou template, com correção"
+pecas: "revisão de qualquer peça"
+fornecer: "obrigatório: a peça ou o texto"
+exemplos: "Isso está com cara de template? | Deixa o texto menos genérico"
+vizinhas: "qa-revisao-visual (portão de saída)"
+depois: "qa-revisao-visual"
 ---
 
 # qa-anti-generico — ter um ponto de vista

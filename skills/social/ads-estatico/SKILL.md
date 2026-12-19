@@ -1,6 +1,12 @@
 ---
 name: ads-estatico
 description: Produzir anúncios estáticos de performance (Meta, TikTok, Google Display, LinkedIn) — anatomia gancho/título/prova/marca/CTA, modelos que funcionam, template PSD por formato e produção em lote a partir de planilha com ps_batch_variants. Use quando pedirem criativos de anúncio ou variações para teste.
+entrega: "Anúncios estáticos de performance em lote a partir de planilha"
+pecas: "anúncio estático"
+fornecer: "obrigatório: textos e imagens; opcional: planilha de variações"
+exemplos: "Faz 20 anúncios para Meta | Gera as variações do banner"
+vizinhas: "plan-anuncios (planejar o lote); social-post (post orgânico)"
+depois: "qa-revisao-visual"
 ---
 
 # ads-estatico — um ângulo por peça, em lote

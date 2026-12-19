@@ -18,19 +18,40 @@ export interface BlockOptions {
   hold?: number; // time the block stays after its last word when nothing follows (s), default 0.25
   upperCase?: boolean;
   offsetSeconds?: number;
+  /** End a block after a word with sentence punctuation (. ! ? …) in the transcript. Default true. */
+  breakOnPunctuation?: boolean;
+  /** Hide punctuation on screen (the break still follows the original punctuation). Default false here; the tool defaults it on. */
+  stripPunctuation?: boolean;
+}
+
+/** A timed word; `display` (e.g. a fix from `replace`) is what appears on screen, `word` still decides the breaks. */
+export type DisplayWord = Word & { display?: string };
+
+/** Leading and trailing punctuation, keeping apostrophes and hyphens inside words. */
+export function stripWordPunctuation(t: string): string {
+  return t.replace(/^[\s"'“”‘’«»¿¡(\[]+/, "").replace(/[\s"'“”‘’«».,!?…;:)\]]+$/, "");
 }
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
-export function groupWords(words: Word[], opts: BlockOptions = {}): WordBlock[] {
+export function groupWords(words: DisplayWord[], opts: BlockOptions = {}): WordBlock[] {
   const maxWords = opts.maxWords ?? 3;
   const maxChars = opts.maxChars ?? 18;
   const maxGap = opts.maxGap ?? 0.45;
   const hold = opts.hold ?? 0.25;
   const off = opts.offsetSeconds ?? 0;
-  const clean = words.filter((w) => w.word && w.word.trim()).map((w) => ({ t: opts.upperCase ? w.word.trim().toUpperCase() : w.word.trim(), s: w.start + off, e: w.end + off }));
+  const breakOnPunct = opts.breakOnPunctuation !== false;
+  // 17/12/2026: `replace` used to run before grouping, so hiding "vídeo." as "vídeo" also removed the sentence break
+  // and blocks like "em vídeo E" mixed two sentences. Breaks now follow the original word; the screen shows `display`.
+  const clean = words
+    .filter((w) => w.word && w.word.trim())
+    .map((w) => {
+      let shown = (w.display ?? w.word).trim();
+      if (opts.stripPunctuation) shown = stripWordPunctuation(shown) || shown;
+      return { t: opts.upperCase ? shown.toUpperCase() : shown, raw: w.word.trim(), s: w.start + off, e: w.end + off };
+    });
   const blocks: WordBlock[] = [];
-  let cur: { t: string; s: number; e: number }[] = [];
+  let cur: { t: string; raw: string; s: number; e: number }[] = [];
   const flush = () => {
     if (!cur.length) return;
     blocks.push({ start: r3(cur[0].s), end: r3(cur[cur.length - 1].e), text: cur.map((w) => w.t).join(" "), words: cur.map((w) => ({ t: w.t, s: r3(w.s), e: r3(w.e) })) });
@@ -40,7 +61,7 @@ export function groupWords(words: Word[], opts: BlockOptions = {}): WordBlock[] 
     if (cur.length) {
       const last = cur[cur.length - 1];
       const width = cur.map((x) => x.t).join(" ").length + 1 + w.t.length;
-      const sentenceEnd = /[.!?…]$/.test(last.t);
+      const sentenceEnd = breakOnPunct && /[.!?…]["'”’»)]*$/.test(last.raw);
       if (cur.length >= maxWords || width > maxChars || w.s - last.e > maxGap || sentenceEnd) flush();
     }
     cur.push(w);

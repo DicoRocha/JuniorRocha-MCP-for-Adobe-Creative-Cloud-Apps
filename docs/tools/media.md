@@ -10,7 +10,7 @@ Analysis of audio and video files outside the apps (beats, silence, transcriptio
 | [`media_download_url`](#media_download_url) | Download a file (image, video, audio) from an http(s) link straight to the user's disk, from the MCP server on this computer: use it for results of external generators… |
 | [`media_normalize_loudness`](#media_normalize_loudness) | Normalise the loudness of a video or audio file in two passes (EBU R128 loudnorm): default -14 LUFS and -1.5 dBTP for Instagram/Reels. |
 | [`media_zone_report`](#media_zone_report) | Zone System report of a photo or a video frame (CIE L*: zone 0 = black … X = white): percent per zone, clipped shadows/highlights, mean L*, key (low/mid/high), colour cast of… |
-| [`media_job_status`](#media_job_status) | Status and result of a media job (media_transcribe, media_analyze_audio on long files). |
+| [`media_job_status`](#media_job_status) | Status and result of a media job (media_transcribe, media_analyze_audio on long files, aerender renders from ae_render_queue). |
 | [`media_build_captions`](#media_build_captions) | Turn a transcript (file from media_transcribe, or segments) into caption cues and an SRT: glossary fixes, line length, lines per cue, minimum time on screen, optional upper case. |
 | [`text_balance_lines`](#text_balance_lines) | Break a title or short support text into balanced lines: no single word alone on the last line, lines of similar width, no line ending in a connector (de, o, em, the, of…). |
 | [`media_analyze_audio`](#media_analyze_audio) | Analyse the audio of a file (WAV read directly, others through ffmpeg): loudness (peak, RMS, gated level, noise floor), silences and speech ranges, a cut plan that removes… |
@@ -72,11 +72,12 @@ Zone System report of a photo or a video frame (CIE L*: zone 0 = black … X = w
 
 ## `media_job_status`
 
-Status and result of a media job (media_transcribe, media_analyze_audio on long files). Without jobId, lists the jobs.
+Status and result of a media job (media_transcribe, media_analyze_audio on long files, aerender renders from ae_render_queue). With waitSeconds, waits up to that long for the job to finish before answering. Render jobs report aerender's last progress line and are followed while aerender runs, even after the server restarted. Without jobId, lists the jobs. Inside jradb_code, a loop that waits for a render longer than ~60 s must run with background: true (a foreground call is dropped after ~80 s).
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
 | `jobId` | string |  |  |
+| `waitSeconds` | integer |  | Wait up to this long for a running job (keep under 60 s per call). |
 
 ## `media_build_captions`
 

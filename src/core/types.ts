@@ -29,6 +29,13 @@ export interface CommandOptions {
   preferBridge?: BridgeType;
   /** Bridges that already answered ACTION_NOT_SUPPORTED for this command and must be skipped. */
   excludeBridges?: BridgeType[];
+  /**
+   * After Effects CEP panel 1.4.29+: run the command as app.scheduleTask a few seconds later and wait for its result
+   * (file operations and long scripts lose their evalScript answer in AE 27). Older panels ignore it.
+   */
+  scheduled?: boolean;
+  /** Delay before the scheduled task starts (default 3000 ms: 300 ms lost answers in the 17/12/2026 tests). */
+  scheduleDelayMs?: number;
 }
 
 export interface BridgeCommandPacket {

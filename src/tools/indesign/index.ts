@@ -166,7 +166,11 @@ export function registerInDesignTools(server: McpServer, router: BridgeRouter): 
       bleed: z.number().min(0).optional(),
       intent: z.enum(["print", "web"]).optional(),
       filePath: z.string().optional().describe("For open / save (.indd)."),
-      save: z.boolean().optional().describe("For close: save first.")
+      save: z.boolean().optional().describe("For close: save first."),
+      discardChanges: z
+        .boolean()
+        .optional()
+        .describe("close: close without saving when the document has unsaved changes (otherwise UNSAVED_CHANGES). Only when the person asked.")
     },
     "id.doc.manage",
     "MCP: Document",
@@ -412,14 +416,52 @@ export function registerInDesignTools(server: McpServer, router: BridgeRouter): 
     router,
     "id_preflight",
     "Check the document before export: overset text, missing or modified links, low-resolution images (minPpi), " +
-      "missing fonts, empty text frames, and optionally a named preflight profile. ok=true means no errors.",
+      "missing fonts, empty text frames, and optionally a named preflight profile. Layout checks (default on): edges " +
+      "stuck between the page edge and the margin, edges that pass the page edge but stop short of the bleed, text " +
+      "frames that start between columns, overlapping text frames, text over pictures, and text whose contrast with the " +
+      "fill behind it is below WCAG (4.5:1, or 3:1 from 18 pt / 14 pt bold). ok=true means no errors; layout findings " +
+      "are warnings and info.",
     {
       minPpi: z.number().positive().optional().default(250),
+      layoutChecks: z.boolean().optional().default(true),
       profile: z.string().optional().describe("Name of an InDesign preflight profile, e.g. '[Basic] (working)'.")
     },
     "id.preflight",
     "MCP: Preflight",
     120000
+  );
+
+  tool(
+    server,
+    router,
+    "id_analyze_reference",
+    "Read a reference layout (a magazine, annual report or brochure template: .indt, .indd or .idml on disk, or an open " +
+      "document) and describe how it is built, to make new pieces in that language: format and bleed, margins, " +
+      "columns, gutter and baseline grid; parent pages and how many pages use each; the type actually used (style, " +
+      "font, size and leading in pt, alignment, caps, share of the characters, role: corpo / texto / subtitulo / " +
+      "titulo / legenda), the type scale and characters per line; fonts that are missing; colours by use (text by " +
+      "characters, fills by area); the rhythm of each spread (picture / text / shape / white %, full-bleed pictures, " +
+      "empty picture frames, kind: capa, abertura, foto sangrada, texto corrido, grade de fotos, misto). A template " +
+      "opens as a hidden copy and closes again. Optional: previewFolder (a JPG per spread, to look at the layout), " +
+      "kitPath (a kit file with fonts and colours by role that kitPath of every recipe accepts), importInto (load the " +
+      "paragraph, character, object and table styles into another open document; same-name styles are kept unless " +
+      "overwriteStyles). Analysis only reads: it never changes the reference.",
+    {
+      filePath: z.string().optional().describe("The reference on disk (.indt, .indd, .idml). Without it: the open document (documentName)."),
+      previewFolder: z.string().optional().describe("Folder for espelho_01.jpg, espelho_02.jpg..."),
+      previewSpreads: z.number().int().positive().max(60).optional().describe("How many spreads to export (default 12)."),
+      previewPpi: z.number().positive().max(300).optional().describe("Preview resolution (default 72)."),
+      kitPath: z.string().optional().describe("Write a kit JSON here (cores by uso + tipos titulo / corpo / rotulo)."),
+      importInto: z.string().optional().describe("Name of an open document that receives the reference's styles."),
+      overwriteStyles: z.boolean().optional().describe("importInto: replace the target's styles of the same name (default: keep them)."),
+      maxParagraphs: z.number().int().positive().optional().describe("Paragraphs read for the type survey (default 6000)."),
+      maxSpreads: z.number().int().positive().optional().describe("Spreads read for the rhythm (default 80)."),
+      maxStyles: z.number().int().positive().optional().describe("Type rows returned, most used first (default 25)."),
+      keepOpen: z.boolean().optional().describe("Leave the reference open (hidden) after the analysis.")
+    },
+    "id.analyzeReference",
+    "MCP: Analyze reference",
+    240000
   );
 
   tool(

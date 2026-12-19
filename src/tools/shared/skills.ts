@@ -14,12 +14,25 @@ import { appsOfSkill, markSkillsConsulted, skillGateState } from "../../core/ski
  *   skills/<area>/<name>/references/*.md loaded only on request
  */
 
+/** The skill's card (frontmatter): what it delivers and what the person brings, for discovery and search. */
+export interface SkillCard {
+  entrega: string;
+  pecas: string;
+  fornecer: string;
+  exemplos: string[];
+  vizinhas: string;
+  depois: string;
+}
+
+export const SKILL_CARD_KEYS = ["entrega", "pecas", "fornecer", "exemplos", "vizinhas", "depois"] as const;
+
 export interface SkillEntry {
   name: string;
   description: string;
   area: string;
   dir: string;
   references: string[];
+  card?: SkillCard;
 }
 
 /** <project>/skills, from dist/tools/shared or src/tools/shared; JRADB_MCP_SKILLS_DIR overrides. */
@@ -65,7 +78,18 @@ export function listSkills(root: string): SkillEntry[] {
       if (fs.existsSync(skillFile)) {
         const fm = parseFrontmatter(fs.readFileSync(skillFile, "utf8"));
         const refDir = path.join(full, "references");
+        const card: SkillCard | undefined = fm.entrega
+          ? {
+              entrega: fm.entrega,
+              pecas: fm.pecas || "",
+              fornecer: fm.fornecer || "",
+              exemplos: (fm.exemplos || "").split("|").map((e) => e.trim()).filter(Boolean),
+              vizinhas: fm.vizinhas || "",
+              depois: fm.depois || ""
+            }
+          : undefined;
         found.push({
+          card,
           name: fm.name || entry.name,
           description: fm.description || "",
           area: path.relative(root, dir).split(path.sep).join("/") || ".",
@@ -88,6 +112,8 @@ export interface SkillMatch {
   score: number;
   description: string;
   references: string[];
+  /** What the person has to bring (from the skill's card), so the agent can ask for it up front. */
+  fornecer?: string;
 }
 
 /** Lower case, no accents, words of 3+ letters (Portuguese and English stop words dropped). */
@@ -117,7 +143,8 @@ export function findSkills(root: string, task: string, limit = 6): SkillMatch[] 
   const out: SkillMatch[] = [];
   for (const s of listSkills(root)) {
     const name = skillTerms(`${s.name} ${s.area}`);
-    const desc = skillTerms(s.description);
+    // the card's delivery, pieces and example requests are written in the person's words: they weigh like the description
+    const desc = skillTerms(`${s.description} ${s.card ? `${s.card.entrega} ${s.card.pecas} ${s.card.exemplos.join(" ")}` : ""}`);
     let body: string[] = [];
     try {
       body = skillTerms(fs.readFileSync(path.join(s.dir, "SKILL.md"), "utf8"));
@@ -133,10 +160,73 @@ export function findSkills(root: string, task: string, limit = 6): SkillMatch[] 
     }
     // A skill whose name is mostly about something else ranks lower on a tie ("post" alone does not make an animation).
     if (score > 0) score -= 0.5 * name.filter((w) => !terms.some((t) => hit([w], t))).length;
-    if (score > 0) out.push({ name: s.name, area: s.area, score, description: s.description, references: s.references });
+    if (score > 0) out.push({ name: s.name, area: s.area, score, description: s.description, references: s.references, fornecer: s.card?.fornecer });
   }
   out.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   return out.slice(0, Math.max(1, limit));
+}
+
+/** A recipe card from skills/_shared/receitas.json (Look, Motion, Entradas, Evitar, Revisão). */
+export interface RecipeCard {
+  tool: string;
+  app: string;
+  nome: string;
+  entrega: string;
+  pecas: string;
+  look: Record<string, unknown>;
+  motion?: Record<string, unknown>;
+  entradas: { obrigatorio: string[]; opcional: string[] };
+  evitar: string[];
+  revisao: { ferramenta: string; confere: string };
+}
+
+export function loadRecipeCards(root: string): RecipeCard[] {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(root, "_shared", "receitas.json"), "utf8"));
+    return Array.isArray(raw?.receitas) ? (raw.receitas as RecipeCard[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Recipe cards whose name, delivery or pieces match the request: a one-call way to make it, shown next to the skills. */
+export function findRecipeCards(root: string, task: string, limit = 3): RecipeCard[] {
+  const terms = skillTerms(task);
+  if (!terms.length) return [];
+  const hit = (words: string[], t: string) => words.some((w) => w === t || (t.length >= 4 && (w.startsWith(t) || (t.startsWith(w) && w.length >= 4))));
+  const scored = loadRecipeCards(root)
+    .map((c) => {
+      // name and pieces weigh 2 (one word like "carrossel" is enough), the delivery sentence 1
+      const strong = skillTerms(`${c.nome} ${c.pecas}`);
+      const weak = skillTerms(c.entrega);
+      return { c, score: terms.reduce((n, t) => n + (hit(strong, t) ? 2 : hit(weak, t) ? 1 : 0), 0) };
+    })
+    .filter((x) => x.score >= 2)
+    .sort((a, b) => b.score - a.score || a.c.tool.localeCompare(b.c.tool));
+  return scored.slice(0, limit).map((x) => x.c);
+}
+
+/** Style families (skills/_shared/estilos.json) whose name, keywords or use match the request. */
+export function findStyleFamilies(root: string, task: string, limit = 2): Array<{ id: string; nome: string; quando: string }> {
+  const terms = skillTerms(task);
+  if (!terms.length) return [];
+  let all: Array<{ id: string; nome: string; quando: string; palavras: string }> = [];
+  try {
+    all = JSON.parse(fs.readFileSync(path.join(root, "_shared", "estilos.json"), "utf8")).estilos ?? [];
+  } catch {
+    return [];
+  }
+  const hit = (words: string[], t: string) => words.some((w) => w === t || (t.length >= 4 && (w.startsWith(t) || (t.startsWith(w) && w.length >= 4))));
+  return all
+    .map((st) => {
+      const strong = skillTerms(`${st.id} ${st.nome} ${st.palavras}`);
+      const weak = skillTerms(st.quando);
+      return { st, score: terms.reduce((n, t) => n + (hit(strong, t) ? 2 : hit(weak, t) ? 1 : 0), 0) };
+    })
+    .filter((x) => x.score >= 2)
+    .sort((a, b) => b.score - a.score || a.st.id.localeCompare(b.st.id))
+    .slice(0, limit)
+    .map(({ st }) => ({ id: st.id, nome: st.nome, quando: st.quando }));
 }
 
 export function registerSkillTools(server: McpServer, root: string = resolveSkillsRoot()): void {
@@ -158,6 +248,9 @@ export function registerSkillTools(server: McpServer, root: string = resolveSkil
           });
         }
         const matches = findSkills(root, task, limit);
+        // Recipes that make this in one call (skills/_shared/receitas.json): shown as options, the skills still come first.
+        const recipes = findRecipeCards(root, task);
+        const styles = findStyleFamilies(root, task);
         // The three best matches open their apps; a cross-app skill (pipeline) only when it is loaded.
         markSkillsConsulted({ search: task, matches: matches.slice(0, 3).map((m) => m.name).filter((n) => !appsOfSkill(n).includes("*")) });
         // The exit gate applies to every deliverable (router rule 5); motion and video add their own review.
@@ -167,8 +260,28 @@ export function registerSkillTools(server: McpServer, root: string = resolveSkil
         );
         return formatSuccessResponse({
           task,
-          matches: matches.map((m) => ({ name: m.name, area: m.area, score: m.score, description: m.description, references: m.references })),
+          matches: matches.map((m) => ({
+            name: m.name,
+            area: m.area,
+            score: m.score,
+            description: m.description,
+            references: m.references,
+            ...(m.fornecer ? { fornecer: m.fornecer } : {})
+          })),
           alsoLoad: always,
+          ...(recipes.length
+            ? {
+                recipes: recipes.map((r) => ({
+                  tool: r.tool,
+                  nome: r.nome,
+                  entrega: r.entrega,
+                  precisa: r.entradas.obrigatorio,
+                  evitar: r.evitar,
+                  revisao: `${r.revisao.ferramenta}: ${r.revisao.confere}`
+                }))
+              }
+            : {}),
+          ...(styles.length ? { styles: styles.map((st) => ({ ...st, kitPath: `estilo:${st.id}` })) } : {}),
           next:
             matches.length > 0
               ? "Tell the person which of these skills you will follow (names and one line each) and ask whether to go ahead with them. Then load each with jradb_get_skill { name } before the first tool that creates or changes work."
@@ -207,7 +320,7 @@ export function registerSkillTools(server: McpServer, root: string = resolveSkil
           return formatSuccessResponse({
             root,
             count: skills.length,
-            skills: skills.map((s) => ({ name: s.name, area: s.area, description: s.description, references: s.references }))
+            skills: skills.map((s) => ({ name: s.name, area: s.area, description: s.description, references: s.references, card: s.card }))
           });
         }
         if (!name) {

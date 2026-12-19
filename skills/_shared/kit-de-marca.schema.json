@@ -18,6 +18,31 @@
         "proposta"
       ]
     },
+    "estilo": {
+      "description": "Família de estilo de base (skills/_shared/estilos.json). Cores e fontes do kit substituem as da família.",
+      "enum": [
+        "editorial",
+        "minimalista",
+        "brutalista",
+        "neobrutalismo",
+        "glassmorphism",
+        "claymorphism",
+        "retro",
+        "vintage",
+        "luxo",
+        "doodle",
+        "pontilhado",
+        "hud",
+        "elegante",
+        "suico",
+        "revista-mono",
+        "editorial-quente",
+        "laranja-direto",
+        "organico",
+        "neon-noturno",
+        "corporativo"
+      ]
+    },
     "cores": {
       "type": "array",
       "items": {

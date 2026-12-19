@@ -1,6 +1,12 @@
 ---
 name: foto-saida
 description: Exportar fotos do Lightroom Classic (ou do Photoshop) com formato, tamanho, espaço de cor e nitidez certos para cada destino — rede social, site, Photoshop/After Effects/Premiere, impressão — com nomes no padrão e pasta da campanha. Use ao entregar fotos tratadas ou ao preparar fotos para outro app.
+entrega: "Fotos exportadas no formato, tamanho e cor certos para cada destino"
+pecas: "exportação"
+fornecer: "obrigatório: fotos e destino; opcional: padrão de nomes"
+exemplos: "Exporta para Instagram e para impressão | Gera as versões para o site"
+vizinhas: "qa-preflight-entrega (pacote final)"
+depois: "qa-preflight-entrega"
 ---
 
 # foto-saida — formato por destino

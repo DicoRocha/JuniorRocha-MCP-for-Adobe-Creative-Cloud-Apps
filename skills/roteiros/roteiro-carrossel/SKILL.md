@@ -1,6 +1,12 @@
 ---
 name: roteiro-carrossel
 description: Escrever o roteiro de um carrossel (Instagram, LinkedIn, 5–10 slides) — capa que para o dedo, funil de deslize, uma ideia por slide, slide para salvar, CTA — com texto de cada slide, indicação de imagem e regra de continuidade visual, entregue em arquivo. Use antes de produzir qualquer carrossel.
+entrega: "Texto de cada slide do carrossel com capa, funil e CTA"
+pecas: "carrossel"
+fornecer: "obrigatório: tema e objetivo"
+exemplos: "Escreve um carrossel sobre X | Roteiro de 8 slides para o LinkedIn"
+vizinhas: "plan-copy (textos soltos)"
+depois: "social-carrossel; social-carrossel-seamless"
 ---
 
 # roteiro-carrossel — funil de deslize

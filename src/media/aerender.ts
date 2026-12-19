@@ -66,12 +66,17 @@ export interface AerenderResult {
 }
 
 /** Runs aerender to the end. stdout/stderr go to logPath; a failure carries the last lines of the log. */
-export function runAerender(o: { exe: string; args: string[]; outputPath: string; logPath: string }): Promise<AerenderResult> {
+export function runAerender(o: { exe: string; args: string[]; outputPath: string; logPath: string; onSpawn?: (pid: number | undefined) => void }): Promise<AerenderResult> {
   const t0 = Date.now();
   fs.mkdirSync(path.dirname(o.logPath), { recursive: true });
   const log = fs.createWriteStream(o.logPath, { flags: "w" });
   return new Promise((resolve, reject) => {
     const child = spawn(o.exe, o.args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    try {
+      o.onSpawn?.(child.pid);
+    } catch {
+      /* bookkeeping only */
+    }
     child.stdout.pipe(log, { end: false });
     child.stderr.pipe(log, { end: false });
     child.on("error", (err) => {

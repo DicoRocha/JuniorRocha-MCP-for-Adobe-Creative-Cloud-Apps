@@ -65,6 +65,29 @@ describe("complete download (one zip with every installer)", () => {
     expect(names.some((n) => /cep-1\.4\.9\.zip|1\.0\.0\.mcpb|bridges-kit-1\.4\.9\.zip/.test(n))).toBe(false);
   });
 
+  it("also writes both zips under a name without the version (fixed /releases/latest/download/ URL)", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "jr-complete-"));
+    fakeRelease(tmp, "9.9.9");
+    const out = buildDownloads({ repoRoot, releaseDir: tmp, version: "9.9.9" });
+    expect(path.basename(out.claudeLatest)).toBe("JuniorRocha-MCP-claude.zip");
+    expect(path.basename(out.chatgptLatest)).toBe("JuniorRocha-MCP-chatgpt.zip");
+    expect(fs.readFileSync(out.claudeLatest).equals(fs.readFileSync(out.claude))).toBe(true);
+    expect(fs.readFileSync(out.chatgptLatest).equals(fs.readFileSync(out.chatgpt))).toBe(true);
+    // a rebuild of the next version keeps the version-less copies, now with the new contents
+    fakeRelease(tmp, "9.9.10");
+    fs.rmSync(path.join(tmp, "jr-adb-mcp-bridge-9.9.9.mcpb"));
+    const next = buildDownloads({ repoRoot, releaseDir: tmp, version: "9.9.10" });
+    expect(zipNames(next.claudeLatest)[0].startsWith("JuniorRocha-MCP-9.9.10/")).toBe(true);
+  });
+
+  it("the README links the fixed latest URLs, never a versioned file", () => {
+    const readme = fs.readFileSync(path.join(repoRoot, "README.md"), "utf8");
+    const base = "https://github.com/DicoRocha/JuniorRocha-MCP-for-Adobe-Creative-Cloud-Apps/releases/latest/download/";
+    expect(readme).toContain(base + "JuniorRocha-MCP-claude.zip");
+    expect(readme).toContain(base + "JuniorRocha-MCP-chatgpt.zip");
+    expect(readme).not.toMatch(/releases\/download\/v?\d+\.\d+\.\d+\//);
+  });
+
   it("refuses to build when an installer is missing", () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "jr-complete-"));
     fakeRelease(tmp, "9.9.9");

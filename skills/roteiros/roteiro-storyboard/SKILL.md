@@ -1,12 +1,25 @@
 ---
 name: roteiro-storyboard
 description: Storyboard em beat sheet para motion e vídeo de produto — três conceitos que diferem na ideia, metáfora visual aprovada em uma frase, e para cada momento o que se move, o que fica parado e o que passa para o próximo; quadros-chave estáticos antes de animar. Use antes de After Effects ou de gerar vídeo por IA.
+entrega: "Storyboard em beat sheet com três conceitos e quadros-chave"
+pecas: "motion, vídeo de produto"
+fornecer: "obrigatório: mensagem e duração"
+exemplos: "Faz o storyboard da animação | Três ideias de vídeo para o produto"
+vizinhas: "motion-continuidade (animar sem cortes)"
+depois: "motion-direcao-de-arte"
 ---
 
 # roteiro-storyboard — beat sheet e quadros-chave
 
 Base: `docs/conhecimento/10` §4–5, `04`. Depois: `motion-direcao-de-arte`, `motion-*`,
 `prompt-video`.
+
+## 0. A frase do diretor
+
+Antes de dividir em cenas, escreva **uma frase sobre o que o espectador vai viver**, do ponto de vista dele:
+"começa com o problema que ele reconhece, sente alívio quando a peça encaixa e sai lembrando do produto".
+Cada momento do beat sheet tem que servir a essa frase; o que não serve sai. A pessoa aprova a frase junto
+com o conceito.
 
 ## 1. Três conceitos (ideia, não estilo)
 

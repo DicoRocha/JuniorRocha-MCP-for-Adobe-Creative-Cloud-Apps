@@ -1,6 +1,12 @@
 ---
 name: video-anuncio
 description: Montar vídeos curtos de anúncio (6 s, 15 s, 30 s) a partir de imagens, vídeos e motion — gancho no primeiro segundo, uma mensagem, marca cedo, oferta e CTA no fim, versões por proporção (9:16, 4:5, 1:1, 16:9) e por gancho. Use para criativos de vídeo de Meta, TikTok, YouTube e display.
+entrega: "Anúncios curtos de 6, 15 e 30 s em várias proporções e ganchos"
+pecas: "anúncio em vídeo"
+fornecer: "obrigatório: roteiro e material"
+exemplos: "Monta os anúncios do roteiro | Faz as versões 9:16 e 1:1"
+vizinhas: "video-reels (orgânico)"
+depois: "qa-revisao-video"
 ---
 
 # video-anuncio — uma mensagem em poucos segundos

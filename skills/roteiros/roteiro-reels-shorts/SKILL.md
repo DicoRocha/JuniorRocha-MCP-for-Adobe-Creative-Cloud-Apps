@@ -1,6 +1,12 @@
 ---
 name: roteiro-reels-shorts
 description: Escrever roteiro de vídeo curto vertical (Reels, Shorts, TikTok, 15–60 s) — gancho, estrutura, orçamento de palavras, texto na tela, lista de planos e de B-roll, CTA e variações de gancho para teste, entregue em arquivo pronto para gravar e editar. Use antes de gravar ou editar qualquer vídeo curto.
+entrega: "Roteiro de vídeo curto vertical com gancho, texto na tela e planos"
+pecas: "reels, Shorts, TikTok"
+fornecer: "obrigatório: tema e duração"
+exemplos: "Escreve um reels de 30 s | Roteiro para o TikTok do produto"
+vizinhas: "roteiro-ugc (criador); roteiro-anuncio-video (anúncio pago)"
+depois: "video-reels"
 ---
 
 # roteiro-reels-shorts — roteiro de vídeo curto

@@ -1,6 +1,12 @@
 ---
 name: motion-direcao-de-arte
 description: Definir a linguagem de movimento de uma peça antes de animar — tom × energia, personalidade com números (duração, overshoot), família de easing, unidade de tempo, família de transição, stagger, hierarquia herói/apoio/textura, contenção e continuidade — e gravar numa ficha que vale para a peça inteira. Use no início de qualquer motion, vídeo com grafismo ou campanha com várias peças animadas.
+entrega: "Linguagem de movimento definida com números antes de animar"
+pecas: "qualquer animação"
+fornecer: "obrigatório: briefing ou peça; opcional: referência de movimento"
+exemplos: "Como essa marca deve se mexer? | Define o ritmo da animação"
+vizinhas: "motion-estilos (biblioteca de looks)"
+depois: "motion-estilos; motion-fundamentos"
 ---
 
 # motion-direcao-de-arte — a linguagem antes das chaves

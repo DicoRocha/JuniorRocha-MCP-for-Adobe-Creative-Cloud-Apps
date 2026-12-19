@@ -1,6 +1,12 @@
 ---
 name: social-carrossel-seamless
 description: Carrossel sem emendas (seamless, panorâmico, infinito) para Instagram — um painel contínuo cortado em cards de 1080 px; fundo e imagens atravessam as emendas, texto e logo ficam dentro das margens de um card. Photoshop (documento largo + script de corte e exportação) ou Illustrator (pranchetas coladas). Use quando a pessoa pedir carrossel e escolher "sem emendas".
+entrega: "Carrossel sem emendas num painel contínuo cortado em cards"
+pecas: "carrossel panorâmico"
+fornecer: "obrigatório: roteiro e número de cards"
+exemplos: "Faz um carrossel infinito | Carrossel panorâmico de 5 cards"
+vizinhas: "social-carrossel (cards separados)"
+depois: "qa-revisao-visual"
 ---
 
 # social-carrossel-seamless — um painel contínuo, N cards

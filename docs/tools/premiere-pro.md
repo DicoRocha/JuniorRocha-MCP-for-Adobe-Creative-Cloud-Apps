@@ -43,6 +43,11 @@ Projects, sequences, clips, effects, transitions, captions, markers and export.
 | [`pr_execute_uxp_script`](#pr_execute_uxp_script) | Premiere Pro UXP escape hatch: execute arbitrary async JavaScript in Premiere Pro's UXP environment with `ppro` (the premierepro module), `project` (the active project) and… |
 | [`pr_execute_extendscript`](#pr_execute_extendscript) | Premiere Pro ExtendScript + QE DOM escape hatch: execute arbitrary .jsx ExtendScript in Premiere Pro with `app.project` and `qe.project` (`app.enableQE()`) enabled. |
 | [`pr_assemble_reel`](#pr_assemble_reel) | Recipe: talking-head reel in one call. |
+| [`pr_plan_graphics`](#pr_plan_graphics) | Graphics placed by what is said. |
+| [`pr_clean_audio`](#pr_clean_audio) | Clean speech on audio clips with Premiere's classic effects (no AI, no credits): DeNoise, DeReverb, DeHummer and Vocal Enhancer in that order (names in the UI language are… |
+| [`pr_plan_shorts`](#pr_plan_shorts) | Long video to shorts, step 1: reads the transcript (Premiere's own via clipName, or a words file) and returns the stretches that stand alone as a short — start on a sentence… |
+| [`pr_cut_from_script`](#pr_cut_from_script) | First cut from a written script: each script line is found in the takes' transcripts (several clips, or several tries inside one clip), the best take wins (ties: the later… |
+| [`pr_podcast_switch`](#pr_podcast_switch) | Multicam podcast cut by voice: one microphone file per person (aligned with the timeline) says who is talking; the camera tracks stacked in the active sequence are cut there… |
 
 ## `pr_get_project_info`
 
@@ -137,15 +142,20 @@ Enable/disable, remove (with or without ripple), or modify intrinsic/effect comp
 
 ## `pr_manage_markers`
 
-List or add timeline markers on the active Premiere Pro sequence.
+List or add timeline markers on the active Premiere Pro sequence. add takes one time, a list (times), or the beats of a music file (beatsFrom: a marker every N beats, to cut or animate on the beat), and removeAll clears them.
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
-| `operation` | `list` · `add` |  |  Default: `"list"`. |
+| `operation` | `list` · `add` · `removeAll` |  |  Default: `"list"`. |
 | `timeSeconds` | number |  |  Default: `0`. |
 | `durationSeconds` | number |  |  |
 | `name` | string |  |  |
 | `comments` | string |  |  |
+| `times` | number[] |  | add: many markers at once (sequence seconds). |
+| `beatsFrom` | string |  | add: music file (wav/mp3/…) whose beats become markers. |
+| `every` | integer |  | beatsFrom: one marker every N beats (4 = once a bar in 4/4). Default: `1`. |
+| `offsetSeconds` | number |  | beatsFrom/times: where the music starts on the timeline. Default: `0`. |
+| `color` | integer |  | Marker colour index 0–7 (Premiere's marker colours). |
 
 ## `pr_list_effects`
 
@@ -438,7 +448,7 @@ Auto Reframe: make a new sequence in another aspect ratio (9:16, 4:5, 1:1, 16:9)
 
 ## `pr_captions_as_mogrt`
 
-Styled captions: put one Motion Graphics template clip per caption cue (from an SRT, or cues) on a video track, with the cue text in the template's text field — font, box, colour and animation come from the .mogrt (e.g. one made with ae_export_mogrt). Premiere's native caption track cannot be styled by script; use this when the look matters. Build the SRT with media_build_captions (maxLines 1–2, maxChars 16–32). Without filePath it uses the built-in caption template (vertical or horizontal by the sequence, scaled to its height; fields: Texto, Cor do texto, Cor da caixa, Tamanho, Opacidade da caixa, Altura, Entrada animada - set them with extraValues).
+Styled captions: put one Motion Graphics template clip per caption cue (from an SRT, or cues) on a video track, with the cue text in the template's text field — font, box, colour and animation come from the .mogrt (e.g. one made with ae_export_mogrt). Premiere's native caption track cannot be styled by script; use this when the look matters. Build the SRT with media_build_captions (maxLines 1–2, maxChars 16–32). Without filePath it uses the built-in caption template (vertical or horizontal by the sequence, scaled to its height; fields: Texto, Cor do texto, Cor da caixa, Tamanho (0–300), Opacidade da caixa, Sombra (%), Contorno (px), Altura, Entrada animada - set them with extraValues).
 
 | Parameter | Type | Required | Description |
 |---|---|:---:|---|
@@ -451,6 +461,9 @@ Styled captions: put one Motion Graphics template clip per caption cue (from an 
 | `videoTrackIndex` | integer |  |  Default: `2`. |
 | `audioTrackIndex` | integer |  |  Default: `0`. |
 | `maxCues` | integer |  |  Default: `400`. |
+| `style` | `limpa` · `pop` · `marca-texto` |  | Built-in template only: limpa (white, no box, thin outline), pop (big yellow, black outline, animated entrance), marca-texto (dark text on a yellow highlighter box). extraValues win. |
+| `secondarySrtPath` | string |  | Bilingual: SRT in the second language; each cue gets the one it overlaps most on a second line. |
+| `secondaryCues` | object[] |  |  |
 
 ## `pr_audit_timeline`
 
@@ -510,3 +523,75 @@ Recipe: talking-head reel in one call. Imports the clips (in order) into a bin, 
 | `format` | `feed3x4` · `feed4x5` · `square1x1` · `story9x16` · `reelsCover` · `link191` · `youtubeThumb` · `landscape16x9` |  |  Default: `"story9x16"`. |
 | `exportPath` | string |  | Queue the export in Media Encoder to this file (H.264). |
 | `presetPath` | string |  |  |
+
+## `pr_plan_graphics`
+
+Graphics placed by what is said. Reads the words of a transcript (Premiere's own via clipName, media_transcribe's words.json, or words) and finds numbers, lists, choices, opinions, names and calls to action; returns the plan (word, time, graphic type, position) spaced one every 5–8 s horizontal / 3–5 s vertical, never over the face or the captions, with 1.5 s of breathing after a full-screen graphic. Review the plan, then apply: true places the base MOGRTs (counter, list, choice, quote, name, call to action; built by ae_build_graphics_templates) on a video track. Edit items (texts, times, types) and pass them back as items to apply exactly that.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `clipName` | string |  | Clip of the Project panel with a Premiere transcript (pr_native_transcript). |
+| `wordsPath` | string |  | words.json from media_transcribe ({ words: [{ word, start, end }] }). |
+| `words` | object[] |  |  |
+| `items` | object[] |  | An edited plan to apply as is (skips the analysis). |
+| `orientation` | `horizontal` · `vertical` |  |  Default: `"horizontal"`. |
+| `captions` | `bottom` · `none` |  | Where the captions are (graphics keep above them). Default: `"bottom"`. |
+| `face` | `center` · `left` · `right` · `none` |  | Where the speaker's face is. Default: `"center"`. |
+| `types` | `counter` · `list` · `choice` · `quote` · `name` · `cta`[] |  | Only these kinds of graphic. |
+| `minGap` | number |  | Seconds between graphics (default 5 horizontal, 3 vertical). |
+| `offsetSeconds` | number |  | Where the clip's time 0 is on the timeline. Default: `0`. |
+| `apply` | boolean |  |  Default: `false`. |
+| `videoTrackIndex` | integer |  | apply: video track for the graphics (0 = V1). Default: `3`. |
+| `templatesDir` | string |  | apply: folder with your own 'Grafico MCP <Tipo> <Horizontal\|Vertical>.mogrt' (default: the built-in ones). |
+| `accent` | string |  | apply: '#RRGGBB' brand accent for every graphic. |
+| `size` | number |  | apply: size in % of the template's normal size (100) for every graphic but the split screen; the vertical templates are already 35 % bigger for phones. |
+
+## `pr_clean_audio`
+
+Clean speech on audio clips with Premiere's classic effects (no AI, no credits): DeNoise, DeReverb, DeHummer and Vocal Enhancer in that order (names in the UI language are resolved). Enhance Speech / Enhance Audio have no scripting API in Premiere 27, so use them by hand when you need the AI version. Listen after: too much DeNoise sounds underwater; lower its Amount with pr_set_effect_params.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `trackIndex` | integer |  | Audio track (0 = A1). Default: `0`. |
+| `clipIndex` | integer |  |  |
+| `allClips` | boolean |  |  Default: `true`. |
+| `steps` | `denoise` · `dereverb` · `hum` · `voice`[] |  |  Default: `["denoise","dereverb","voice"]`. |
+
+## `pr_plan_shorts`
+
+Long video to shorts, step 1: reads the transcript (Premiere's own via clipName, or a words file) and returns the stretches that stand alone as a short — start on a sentence that does not lean on what came before (better a question, a number or a strong word), end on a full stop, 20–60 s. Best first, never overlapping. Then for each one: pr_duplicate_sequence, keep only that range (pr_sequence_points / pr_apply_cut_plan), pr_auto_reframe 9:16, captions (pr_captions_as_mogrt) and graphics (pr_plan_graphics).
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `clipName` | string |  |  |
+| `wordsPath` | string |  | Words file (pr_native_transcript outputPath, or media_transcribe words.json). |
+| `words` | object[] |  |  |
+| `minSeconds` | number |  |  Default: `20`. |
+| `maxSeconds` | number |  |  Default: `60`. |
+| `targetSeconds` | number |  |  Default: `35`. |
+| `count` | integer |  |  Default: `5`. |
+
+## `pr_cut_from_script`
+
+First cut from a written script: each script line is found in the takes' transcripts (several clips, or several tries inside one clip), the best take wins (ties: the later one), and the pieces go back to back on a track of the active sequence in script order. Lines not found are reported, never patched from fragments. Plan first (apply: false), check missing and alternatives, then apply. Transcribe the clips first (pr_native_transcript).
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `script` | string | yes | The script; one sentence or line per piece. [notes in brackets] are skipped. |
+| `takes` | object[] | yes | Project clips with their words (clipName alone reads Premiere's transcript). |
+| `minScore` | number |  | Share of the line's words that must be said, in order. Default: `0.6`. |
+| `apply` | boolean |  |  Default: `false`. |
+| `timeSeconds` | number |  | apply: where the cut starts on the timeline. Default: `0`. |
+| `videoTrackIndex` | integer |  |  Default: `0`. |
+
+## `pr_podcast_switch`
+
+Multicam podcast cut by voice: one microphone file per person (aligned with the timeline) says who is talking; the camera tracks stacked in the active sequence are cut there and every camera but the speaker's is disabled. Both talking (or laughing) goes to the wide shot when given; silence holds the shot; shots under minShot merge. Plan first (apply: false). Sync the cameras first (same start), each on its own video track.
+
+| Parameter | Type | Required | Description |
+|---|---|:---:|---|
+| `mics` | object[] | yes | Each person's mic file and the video track of their camera. |
+| `wideTrackIndex` | integer |  | Video track of the wide shot (both on camera). |
+| `offsetSeconds` | number |  | Where the mic files start on the timeline. Default: `0`. |
+| `minShot` | number |  |  Default: `2`. |
+| `apply` | boolean |  |  Default: `false`. |

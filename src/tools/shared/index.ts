@@ -1,3 +1,4 @@
+import { aiStatus } from "../../core/ai-policy.js";
 import { FORMATS_REVIEWED, formatsReviewAge } from "../../core/formats.js";
 import { documentNameSchema } from "../../core/doc-target.js";
 import { z } from "zod";
@@ -70,6 +71,14 @@ export function registerSharedTools(server: McpServer, router: BridgeRouter, ena
           await updates.refresh(3000);
           hub.setNotice(updates.panelNotice());
         }
+        for (const d of hub.getDuplicateRejections?.() ?? []) {
+          if (Date.now() - Date.parse(d.lastAt) > 10 * 60 * 1000) continue;
+          hints.push(
+            `Two copies of the Junior Rocha MCP panel (${d.bridgeType}) are running in ${d.app}: the working connection was kept and the ` +
+              `other copy was told to wait (${d.count} times, last at ${d.lastAt}). Nothing is lost, but the user can close the visible ` +
+              `panel in that app (Window > Extensions); the background copy keeps the connection.`
+          );
+        }
         const update = updates?.status() ?? null;
         if (update?.announce) {
           hints.push(
@@ -78,6 +87,7 @@ export function registerSharedTools(server: McpServer, router: BridgeRouter, ena
         }
         return formatSuccessResponse({
           ...(update ? { update: { current: update.current, latest: update.latest, url: update.url } } : {}),
+          ai: aiStatus(),
           hub: {
             role: hub.getRole(),
             error: hub.getLastError(),
@@ -118,6 +128,28 @@ export function registerSharedTools(server: McpServer, router: BridgeRouter, ena
         const target = apps.find((a) => a.app === app);
         if (!target || !target.executablePath) {
           throw new Error(`Application '${app}' was not found in standard Adobe installation directories.`);
+        }
+        if (target.running && filePath && app === "after-effects" && /\.aep$/i.test(filePath)) {
+          // 17/12/2026: the reply said "alreadyRunning" and the next build script ran in an empty Untitled project.
+          // Open the project for real (as a scheduled task, like ae_manage_project).
+          try {
+            const opened = await router.dispatch(
+              "after-effects",
+              "ae.project.manage",
+              { operation: "open", filePath },
+              { undoGroup: "MCP: AE Project open", scheduled: true }
+            );
+            return formatSuccessResponse({ app, alreadyRunning: true, opened: true, ...(opened.data as object) });
+          } catch (openErr) {
+            const e = openErr as { code?: string; message?: string };
+            return formatSuccessResponse({
+              app,
+              alreadyRunning: true,
+              opened: false,
+              openError: { code: e.code, message: e.message },
+              note: "After Effects is running but the project was NOT opened. Fix the cause (unsaved changes: save or pass discardChanges to ae_manage_project) and open it with ae_manage_project before building anything."
+            });
+          }
         }
         if (target.running) {
           return formatSuccessResponse({
@@ -256,6 +288,45 @@ export function registerSharedTools(server: McpServer, router: BridgeRouter, ena
           return formatSuccessResponse({ app, method: "develop snapshot on the target photos", snapshotName: name, result: res.data });
         }
         const res = await router.dispatch(app, "adobe.checkpoint", { label, folder, documentName }, { undoGroup: "MCP: checkpoint" });
+        return formatSuccessResponse(res.data);
+      } catch (err) {
+        return formatErrorResponse(err);
+      }
+    }
+  );
+
+  server.tool(
+    "jradb_history",
+    "Undo history of Photoshop, Illustrator, InDesign or After Effects without writing a script: list the steps " +
+      "(Photoshop: History panel states; InDesign: undo and redo names), undo or redo N steps, or (Photoshop) go back " +
+      "to a named or numbered state. Each MCP command is one undo step. Use it to take back the last change when a " +
+      "preview shows it went wrong; for a safe point before a big change use jradb_checkpoint. Premiere and Lightroom " +
+      "have no scriptable undo.",
+    {
+      app: z.enum(["photoshop", "illustrator", "indesign", "after-effects"]),
+      operation: z.enum(["list", "undo", "redo", "revertTo"]).optional().default("list"),
+      steps: z.number().int().min(1).max(50).optional().default(1).describe("undo / redo: how many steps."),
+      index: z.number().int().min(0).optional().describe("revertTo (Photoshop): state index from 'list'."),
+      name: z.string().optional().describe("revertTo (Photoshop): state name from 'list' (the latest with that name)."),
+      documentName: documentNameSchema()
+    },
+    async ({ app, operation, steps, index, name, documentName }) => {
+      try {
+        if (!enabledApps.includes(app)) {
+          throw new Error(`${app} is not enabled in this server (--apps).`);
+        }
+        if (operation === "revertTo" && app !== "photoshop") {
+          throw Object.assign(new Error(`revertTo works in Photoshop only; in ${app} use undo with steps.`), { code: "INVALID_PARAMS" });
+        }
+        if (operation === "revertTo" && index === undefined && !name) {
+          throw Object.assign(new Error("revertTo needs index or name (see operation 'list')."), { code: "INVALID_PARAMS" });
+        }
+        const res = await router.dispatch(
+          app,
+          "adobe.history",
+          { operation, steps, index, name, documentName },
+          { undoGroup: "__mcp_no_undo__" }
+        );
         return formatSuccessResponse(res.data);
       } catch (err) {
         return formatErrorResponse(err);

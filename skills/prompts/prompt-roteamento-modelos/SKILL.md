@@ -1,6 +1,12 @@
 ---
 name: prompt-roteamento-modelos
 description: Decidir qual IA usar para cada trabalho (IA nativa do Photoshop/Lightroom/Premiere, Higgsfield, Magnific), aplicar os três portões (ideia → imagem → vídeo) e a estratégia de créditos. Use antes de escrever qualquer prompt para IA externa.
+entrega: "Qual IA usar para cada trabalho e estratégia de créditos"
+pecas: "decisão de IA"
+fornecer: "obrigatório: o trabalho a fazer"
+exemplos: "Qual IA uso para esse vídeo? | Vale gastar crédito nisso?"
+vizinhas: "prompt-imagem; prompt-video"
+depois: "prompt-imagem"
 ---
 
 # prompt-roteamento-modelos — a ferramenta certa, no portão certo

@@ -1,6 +1,12 @@
 ---
 name: ops-recuperacao
 description: O que fazer quando um app Adobe trava, dá timeout, retorna APP_BUSY, HOST_BLOCKED, SCRIPT_PARSE_ERROR ou erro de script, ou perde trabalho — diagnóstico, o que nunca repetir e como retomar sem perder o que já foi feito. Use em qualquer erro de ponte ou de app.
+entrega: "Diagnóstico e retomada quando um app trava ou dá erro, sem perder trabalho"
+pecas: "recuperação"
+fornecer: "obrigatório: o erro ou o sintoma"
+exemplos: "O Photoshop travou | Deu APP_BUSY, e agora?"
+vizinhas: "qa-preflight-entrega (fechar o trabalho)"
+depois: "jradb_get_status"
 ---
 
 # ops-recuperacao — app travado, timeout e erros

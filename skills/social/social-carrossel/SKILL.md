@@ -1,6 +1,12 @@
 ---
 name: social-carrossel
 description: Produzir carrossel de cards individuais (Instagram, LinkedIn, 5–10 slides, 3:4 1080×1440 por padrão, 4:5 ou 1:1) no Photoshop ou Illustrator a partir do roteiro — pergunte antes se são cards individuais ou sem emendas (seamless → social-carrossel-seamless) e quantos cards; template com camadas nomeadas, uma prancheta por slide, continuidade entre slides, exportação numerada 01…N e folha de contato. Use depois de roteiro-carrossel, para qualquer carrossel.
+entrega: "Carrossel de cards individuais no Photoshop ou Illustrator"
+pecas: "carrossel"
+fornecer: "obrigatório: roteiro dos slides"
+exemplos: "Monta o carrossel de 7 slides | Faz os cards do post"
+vizinhas: "social-carrossel-seamless (painel contínuo)"
+depois: "qa-revisao-visual"
 ---
 
 # social-carrossel — do roteiro aos PNG numerados

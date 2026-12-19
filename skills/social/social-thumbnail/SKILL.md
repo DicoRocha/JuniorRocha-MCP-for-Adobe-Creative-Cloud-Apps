@@ -1,6 +1,12 @@
 ---
 name: social-thumbnail
 description: Criar thumbnail de YouTube (1280×720) e capa de vídeo que se lê a 160 px — um rosto, uma emoção, 0–4 palavras que completam o título, sujeito recortado com separação forte do fundo, e variações para teste. Use para YouTube, cursos, podcasts em vídeo e capas horizontais.
+entrega: "Thumbnail que se lê a 160 px, com variações para teste"
+pecas: "thumbnail, capa de vídeo"
+fornecer: "obrigatório: título do vídeo e foto"
+exemplos: "Faz a thumbnail do vídeo | Três opções de capa para o YouTube"
+vizinhas: "social-stories-capas (capa de Reels)"
+depois: "qa-revisao-visual"
 ---
 
 # social-thumbnail — ler em um segundo, pequeno

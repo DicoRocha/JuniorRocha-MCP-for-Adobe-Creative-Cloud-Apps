@@ -1,6 +1,12 @@
 ---
 name: foto-retrato
 description: Tratar retrato (pessoa, equipe, profissional de saúde, depoimento) no Lightroom e no Photoshop — balanço de cor da pele, exposição do rosto, olhos, limpeza leve, dodge & burn sutil — sem plastificar nem alterar feições. Use para fotos de pessoas que vão para post, site, anúncio ou impresso.
+entrega: "Retrato com pele, rosto e olhos tratados sem plastificar"
+pecas: "retrato, foto de equipe, depoimento"
+fornecer: "obrigatório: a foto; opcional: nível de retoque desejado"
+exemplos: "Trata a foto do doutor para o site | Retoque leve na foto da equipe"
+vizinhas: "foto-revelacao (ajuste geral); foto-zonas (medir tons)"
+depois: "foto-saida"
 ---
 
 # foto-retrato — pele real, rosto vivo

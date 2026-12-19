@@ -1,6 +1,12 @@
 ---
 name: motion-graficos-de-video
 description: Criar gráficos de vídeo reutilizáveis no After Effects — lower third, título, cartão de CTA, legenda estilizada, contador/número em destaque — com caixas que se ajustam ao texto e exportar como .mogrt para preencher no Premiere. Use para VSL, entrevistas, reels de fala e qualquer série de vídeos.
+entrega: "Lower third, título, CTA, contador ou legenda como .mogrt para o Premiere"
+pecas: "gráficos de vídeo"
+fornecer: "obrigatório: textos e kit de marca"
+exemplos: "Faz um lower third com o nome do entrevistado | Cria um contador animado"
+vizinhas: "motion-legendas-dinamicas (legendas); motion-post-animado (post inteiro)"
+depois: "video-reels; video-vsl"
 ---
 
 # motion-graficos-de-video — feito uma vez, usado em todos

@@ -1,17 +1,27 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { AdobeAppId, ALL_ADOBE_APPS } from "./core/types.js";
+import { setSkillGateClient } from "./core/skill-gate.js";
 import { WsHub } from "./core/ws-hub.js";
 import { BridgeRouter } from "./core/bridge-router.js";
 import { detectInstalledAdobeApps } from "./core/adobe-detector.js";
 import { registerSharedTools } from "./tools/shared/index.js";
 import { registerSkillTools } from "./tools/shared/skills.js";
+import { registerExploreTool } from "./tools/shared/explore.js";
 import { registerPhotoshopTools } from "./tools/photoshop/index.js";
 import { registerPhotoshopRecipes } from "./tools/photoshop/recipes.js";
+import { registerPhotoshopFase2Recipes } from "./tools/photoshop/recipes-fase2.js";
+import { registerPhotoshopAiTools } from "./tools/photoshop/ai.js";
 import { registerAfterEffectsTools } from "./tools/after-effects/index.js";
+import { registerAeGraphicsTemplates } from "./tools/after-effects/graphics-templates.js";
+import { registerAeScene3d } from "./tools/after-effects/scene-3d.js";
+import { registerAeParallax } from "./tools/after-effects/parallax.js";
 import { registerPremiereTools } from "./tools/premiere/index.js";
 import { registerReelTool } from "./tools/premiere/reel.js";
+import { registerPremiereGraphicsTools } from "./tools/premiere/graphics.js";
+import { registerPremiereEditFlows } from "./tools/premiere/edit-flows.js";
 import { registerIllustratorTools } from "./tools/illustrator/index.js";
+import { registerIllustratorBrandTools } from "./tools/illustrator/brand.js";
 import { registerIllustratorRecipe } from "./tools/illustrator/recipe.js";
 import { registerIllustratorProduction } from "./tools/illustrator/production.js";
 import { registerBatchTool } from "./tools/batch/index.js";
@@ -31,6 +41,8 @@ import { UpdateChecker } from "./core/update-check.js";
 import { usageDir } from "./core/usage-log.js";
 import * as pathNode from "node:path";
 import { fileURLToPath as fileUrlToPath } from "node:url";
+import { registerPromptShortcuts } from "./core/prompt-shortcuts.js";
+import { parseFlag } from "./core/ai-policy.js";
 
 /** The MCP version announced to clients is the one in package.json (it used to be a fixed "1.0.0"). */
 const PACKAGE_VERSION: string = (() => {
@@ -135,6 +147,7 @@ export const CODE_MODE_TOOLS = [
   "jradb_get_status",
   "jradb_find_skills",
   "jradb_get_skill",
+  "jradb_explore",
   "jradb_usage",
   "jradb_launch_app"
 ];
@@ -168,6 +181,9 @@ export function createAdobeMcpServer(options: CreateAdobeMcpServerOptions = {}):
     { instructions: SERVER_INSTRUCTIONS }
   );
 
+  // The skill gate keeps its state per MCP client (Claude, ChatGPT...), so a restarted server resumes the request.
+  server.server.oninitialized = () => setSkillGateClient(server.server.getClientVersion()?.name);
+
   const hub = new WsHub({ port: options.wsPort });
   const router = new BridgeRouter({
     wsHub: hub,
@@ -182,7 +198,11 @@ export function createAdobeMcpServer(options: CreateAdobeMcpServerOptions = {}):
 
   // Every tool registered through `tools` is also recorded in the catalog (used by jradb_batch).
   const catalog = new ToolCatalog();
-  const toolMode: ToolMode = options.toolMode ?? (process.env.JRADB_MCP_TOOLS === "full" ? "full" : "code");
+  // JRADB_MCP_TOOLS (command line --tools) wins; the extension's checkbox "Mostrar todas as ferramentas" sets JRADB_MCP_ALL_TOOLS.
+  const toolsEnv = process.env.JRADB_MCP_TOOLS;
+  const toolMode: ToolMode =
+    options.toolMode ??
+    (toolsEnv === "full" || toolsEnv === "code" ? toolsEnv : parseFlag(process.env.JRADB_MCP_ALL_TOOLS) === true ? "full" : "code");
   if (toolMode === "code") catalog.setExposure((name) => CODE_MODE_TOOLS.includes(name));
   const tools = catalog.wrap(server);
 
@@ -190,22 +210,31 @@ export function createAdobeMcpServer(options: CreateAdobeMcpServerOptions = {}):
   registerSharedTools(tools, router, enabledApps, updates);
   registerUsageTool(tools);
   registerSkillTools(tools);
+  registerExploreTool(tools);
   registerMediaTools(tools);
 
   // Register app-specific modules based on --apps filter
   if (enabledApps.includes("photoshop")) {
     registerPhotoshopTools(tools, router);
     registerPhotoshopRecipes(tools, router);
+    registerPhotoshopFase2Recipes(tools, router);
+    registerPhotoshopAiTools(tools, router);
   }
   if (enabledApps.includes("after-effects")) {
     registerAfterEffectsTools(tools, router);
+    registerAeGraphicsTemplates(tools, router);
+    registerAeScene3d(tools, router);
+    registerAeParallax(tools, router);
   }
   if (enabledApps.includes("premiere")) {
     registerPremiereTools(tools, router);
     registerReelTool(tools, router);
+    registerPremiereGraphicsTools(tools, router);
+    registerPremiereEditFlows(tools, router);
   }
   if (enabledApps.includes("illustrator")) {
     registerIllustratorTools(tools, router);
+    registerIllustratorBrandTools(tools, router);
     registerIllustratorRecipe(tools, router);
     registerIllustratorProduction(tools, router);
   }
@@ -262,7 +291,8 @@ export function createAdobeMcpServer(options: CreateAdobeMcpServerOptions = {}):
     };
   });
 
-  // Register MCP Prompts
+  // Register MCP Prompts: shortcuts (/carrossel, /logo, /vinheta…) and the generic workflow
+  registerPromptShortcuts(server);
   server.prompt(
     "adobe-creative-workflow",
     "Guided multi-app Adobe Creative Cloud automation workflow with visual verification.",

@@ -1,6 +1,12 @@
 ---
 name: video-reels
 description: Montar vídeo curto vertical (Reels, Shorts, TikTok, Stories, 6–60 s) no Premiere — sequência 9:16, gancho em 2 s, cadência por tipo de plano, punch-in, B-roll, quebras de padrão, fotos com movimento, grafismo do After Effects por Dynamic Link, transições e fecho com CTA. Use para qualquer vídeo vertical curto, com ou sem fala.
+entrega: "Vídeo curto vertical montado com gancho, cadência e B-roll"
+pecas: "reels, Shorts, TikTok"
+fornecer: "obrigatório: material e roteiro"
+exemplos: "Monta um reels com esses clipes | Edita o TikTok"
+vizinhas: "video-ugc (criador falando); video-anuncio (pago)"
+depois: "video-legendas-e-som"
 ---
 
 # video-reels — vertical curto no Premiere

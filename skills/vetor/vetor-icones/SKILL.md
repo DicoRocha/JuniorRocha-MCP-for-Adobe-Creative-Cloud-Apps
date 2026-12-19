@@ -1,6 +1,12 @@
 ---
 name: vetor-icones
 description: Desenhar uma família de ícones no Illustrator com grade, traço e cantos constantes — prancheta por ícone, grade de 24 px, peso único, raio de canto padrão, exportação SVG/PNG nomeada. Use para "ícones do site", "ícones dos serviços", "pictogramas" ou "set de ícones da marca".
+entrega: "Família de ícones com grade, traço e cantos constantes, exportada"
+pecas: "ícones"
+fornecer: "obrigatório: lista de ícones"
+exemplos: "Desenha 12 ícones para o site | Faz os ícones dos serviços"
+vizinhas: "vetor-logo-e-selo (marca)"
+depois: "vetor-pacote-de-marca"
 ---
 
 # vetor-icones — o conjunto vale mais que o ícone

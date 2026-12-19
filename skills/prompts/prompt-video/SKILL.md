@@ -1,6 +1,12 @@
 ---
 name: prompt-video
 description: Escrever prompt de vídeo para IA (Seedance e similares) — estrutura no topo (planos, duração, proporção), câmera pelo nome da técnica, ação com alvo físico, áudio só diegético, continuidade entre cenas e agrupamento de planos consistentes. Use depois que imagem/sheets estão aprovadas.
+entrega: "Prompt de vídeo para IA com planos, câmera, ação e continuidade"
+pecas: "vídeo por IA"
+fornecer: "obrigatório: cenas e duração; opcional: sheets de personagem"
+exemplos: "Escreve o prompt do vídeo de 10 s | Prompt para o Seedance"
+vizinhas: "prompt-broll-metafora (b-roll de uma frase)"
+depois: "pipeline-ia-externa"
 ---
 
 # prompt-video — direção, não desejo

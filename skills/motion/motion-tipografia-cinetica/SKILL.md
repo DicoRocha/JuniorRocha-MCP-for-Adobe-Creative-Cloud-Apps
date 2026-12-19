@@ -1,6 +1,12 @@
 ---
 name: motion-tipografia-cinetica
 description: Animar texto no After Effects como atuação — frase com ritmo de fala, revelação por palavra/linha com range selector, legendas animadas palavra a palavra, ênfase em palavra-chave e tempo de leitura — para reels, abertura, citação e anúncio. Use quando o texto é o protagonista do vídeo.
+entrega: "Texto animado como fala, com revelação e ênfase por palavra"
+pecas: "reels, abertura, citação"
+fornecer: "obrigatório: a frase ou roteiro; opcional: áudio"
+exemplos: "Anima essa frase | Faz tipografia cinética da citação"
+vizinhas: "motion-lyric-video (texto na música); motion-legendas-dinamicas (legenda)"
+depois: "qa-revisao-video"
 ---
 
 # motion-tipografia-cinetica — o texto atua

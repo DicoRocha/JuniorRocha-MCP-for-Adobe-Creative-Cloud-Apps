@@ -30,6 +30,8 @@ const GROUPS: Array<{ prefix: string[]; file: string; title: string; intro: stri
 async function toolList(): Promise<Tool[]> {
   const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
   const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");
+  // List every tool, the AI ones included, whatever this machine's AI features setting is.
+  process.env.JRADB_MCP_AI = "credits";
   const { createAdobeMcpServer } = await import("../src/server.js");
   const rt = createAdobeMcpServer({ enableOsFallback: false, toolMode: "full" });
   const [a, b] = InMemoryTransport.createLinkedPair();

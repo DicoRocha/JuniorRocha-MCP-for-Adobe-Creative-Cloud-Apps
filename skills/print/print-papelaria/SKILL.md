@@ -1,6 +1,12 @@
 ---
 name: print-papelaria
 description: Produzir papelaria da marca — cartão de visita, papel timbrado, envelope, pasta e assinatura de e-mail — com medidas padrão, sangria, áreas seguras, dados por pessoa em lote e arquivos para gráfica e para uso digital (timbrado em Word/PDF). Use para "cartão de visita", "timbrado", "envelope", "papelaria" ou "assinatura de e-mail".
+entrega: "Cartão, timbrado, envelope e assinatura de e-mail da marca"
+pecas: "papelaria"
+fornecer: "obrigatório: kit de marca e dados das pessoas"
+exemplos: "Faz os cartões de visita da equipe | Cria o papel timbrado"
+vizinhas: "vetor-pacote-de-marca (arquivos do logo)"
+depois: "qa-preflight-entrega"
 ---
 
 # print-papelaria — peças pequenas, tolerância zero

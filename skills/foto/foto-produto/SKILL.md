@@ -1,6 +1,12 @@
 ---
 name: foto-produto
 description: Tratar foto de produto para e-commerce, catálogo e anúncio no Photoshop — recorte limpo, fundo branco ou de marca, sombra de contato realista, cor fiel ao produto, enquadramento padronizado e exportação em lote. Use para fotos de produtos, embalagens e objetos.
+entrega: "Foto de produto recortada, com fundo, sombra de contato e cor fiel, pronta para loja"
+pecas: "e-commerce, catálogo, anúncio"
+fornecer: "obrigatório: fotos do produto; opcional: cor de fundo, padrão da loja"
+exemplos: "Deixa essas fotos com fundo branco para a loja | Faz o packshot do produto"
+vizinhas: "foto-recorte-e-composicao (produto em cena); design-mockup (arte aplicada)"
+depois: "foto-saida; print-catalogo"
 ---
 
 # foto-produto — fiel, limpo, padronizado
@@ -26,6 +32,10 @@ Atalho: `ps_recipe_product_shot({ filePath, format, kitPath, outputPath })` faz 
 contato; camadas Produto/Sombra/Fundo editáveis; PNG). Confira a cor do produto (passo 6) e olhe a prévia.
 
 
+0. No Lightroom, depois do balanço de branco: `lr_apply_look { produto }` com o modo da foto
+   (`fundo-branco`, `joia-metal`, `vidro-cosmetico`, `roupa-tecido`, `alimento`, `eletronico`). Só mexe em tom e
+   detalhe; a cor do produto fica como foi fotografada. Aplique na foto aprovada e sincronize a série
+   (`lr_recipe_batch_develop`).
 1. `ps_open_document` da foto (TIFF/JPEG tratado no Lightroom: WB por cartão cinza se houver).
 2. Converta a camada em Smart Object (`ps_smart_object` convert).
 3. Recorte: `ps_selection_and_masks` selectSubject → addMaskFromSelection. Refine bordas
